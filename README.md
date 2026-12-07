@@ -1,6 +1,6 @@
 # MAXREP
 
-Personal workout tracker and Telegram Mini App. Version 0.4.0.
+Personal workout tracker and Telegram Mini App. Version 0.4.1.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
