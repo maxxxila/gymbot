@@ -25,3 +25,6 @@ dialog{width:calc(100% - 32px);max-width:440px;padding:24px;color:var(--text);ba
   .dashboard-art{background-size:calc(100% + 48px) auto;background-position:left top -24px;}
   .dashboard-hero:after{background:linear-gradient(90deg,var(--bg) 0%,#100d16ed 8%,#100d1699 32%,transparent 66%),linear-gradient(0deg,var(--bg),transparent 44%);}
 }
+
+/* Keep the day picker above the hero overlap so the active pill is not clipped. */
+.days{position:relative;z-index:1}
