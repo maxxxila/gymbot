@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 const DATA_KEY = 'maxxxila-gym-v1';
 const PREFS_KEY = 'maxxxila-gym-preferences';
 const TIMER_KEY = 'maxrep-rest-timer';
