@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const DATA_KEY = 'maxxxila-gym-v1';
 const PREFS_KEY = 'maxxxila-gym-preferences';
 const TIMER_KEY = 'maxrep-rest-timer';
@@ -107,7 +107,7 @@ function paintRest() {
 try { const r=JSON.parse(localStorage.getItem(TIMER_KEY)); if (r && Number.isFinite(r.deadline) && r.deadline>Date.now() && r.deadline-Date.now()<=1800000 && typeof r.session==='string') {rest=r;restInterval=setInterval(paintRest,250);} else localStorage.removeItem(TIMER_KEY); } catch {}
 function daysHTML() { return '<div class="days" role="group" aria-label="'+phrase('День программы','Program day')+'">'+dayNames().map((n,i)=>'<button data-day="'+i+'" class="'+(i===day?'active':'')+'" aria-pressed="'+(i===day)+'">'+n+'</button>').join('')+'</div>'; }
 function quickHTML() {
-  let html='<section class="panel quick-card"><h2>'+phrase('Быстрая запись','Quick log')+'</h2><form id="quick-form"><input id="quick-text" aria-label="'+phrase('Упражнение, вес и повторы','Exercise, weight and reps')+'" autocomplete="off" maxlength="220" value="'+esc(quickDraft)+'" placeholder="'+phrase('жим 60 4','bench 60 4')+'"><button class="primary" type="submit">'+phrase('Записать','Log set')+'</button></form><small>'+phrase('Упражнение, вес, повторы. Несколько подходов: сведения 12,5 × 8 × 3.','Exercise, weight, reps. Multiple sets: cable fly 12.5 × 8 × 3.')+'</small>';
+  let html='<section class="panel quick-card"><h2>'+phrase('Быстрая запись','Quick log')+'</h2><form id="quick-form"><input id="quick-text" aria-label="'+phrase('Упражнение, вес и повторы','Exercise, weight and reps')+'" autocomplete="off" maxlength="220" value="'+esc(quickDraft)+'" placeholder="'+phrase('Упражнение, вес, повторы','Exercise, weight, reps')+'"><button class="primary" type="submit">'+phrase('Записать','Log set')+'</button></form><small>'+phrase('Название, вес и повторы через пробел. Несколько подходов — добавь × и их количество.','Name, weight and reps separated by spaces. For multiple sets, add × and the set count.')+'</small>';
   if (quickMessage) html+='<p class="quick-feedback" role="status">'+esc(quickMessage)+'</p>';
   if (quickPending?.id===sessionId()) html+='<div class="choices">'+quickPending.choices.map((name,i)=>'<button data-choice="'+i+'">'+esc(displayName(name))+'</button>').join('')+'<button class="quiet" data-action="quick-cancel">'+phrase('Отмена','Cancel')+'</button></div>';
   if (quickUndo?.id===sessionId()) html+='<button class="quiet" data-action="quick-undo">'+phrase('Отменить запись','Undo log')+'</button>';
@@ -185,7 +185,7 @@ function quickCommit(name,p) {
 }
 function quickSubmit(text) {
   const p=parseQuick(text);
-  if (!p) {quickPending=null;quickMessage=phrase('Проверь формат: жим 60 4 или сведения 12,5 × 8 × 3.','Use: bench 60 4 or cable fly 12.5 × 8 × 3.');render();document.querySelector('#quick-text')?.focus();return;}
+  if (!p) {quickPending=null;quickMessage=phrase('Формат: название упражнения, вес и повторы через пробел. Для нескольких подходов добавь × и их количество.','Enter exercise, weight and reps separated by spaces. For multiple sets, add × and the set count.');render();document.querySelector('#quick-text')?.focus();return;}
   const choices=resolveName(p.raw);
   if (choices.length===1) return quickCommit(choices[0],p);
   quickPending={id:sessionId(),p,choices:choices.length?choices:[p.raw]};quickMessage=choices.length?phrase('Выбери упражнение:','Choose an exercise:'):phrase('Добавить новое упражнение?','Add a new exercise?');render();
