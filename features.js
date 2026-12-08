@@ -71,6 +71,17 @@ async function connectAccount(){
  cloudStatus='connecting';paintCloud();
  try{
   const remote=await accountRequest('/api/state');if(remote.user.id!==launchUser)throw Error('identity');cloudUser=remote.user;
+  if(legacyLocal){
+   // A local username hint never authorizes uploading the legacy log.
+   if(!remote.user.legacyOwner)throw Error('identity');
+   const old=snapshot(),oldTimer=localStorage.getItem(TIMER_KEY);
+   // Keep working with the old keys unless every destination write succeeds.
+   localStorage.setItem(ACCOUNT_DATA_KEY,JSON.stringify(old));
+   localStorage.setItem(ACCOUNT_PREFS_KEY,JSON.stringify(canonicalPrefs()));
+   if(oldTimer)localStorage.setItem(ACCOUNT_TIMER_KEY,oldTimer);
+   DATA_KEY=ACCOUNT_DATA_KEY;PREFS_KEY=ACCOUNT_PREFS_KEY;TIMER_KEY=ACCOUNT_TIMER_KEY;
+   legacyLocal=false;rawBackup=JSON.stringify(old);cloudDirty=true;
+  }
   // Only the verified original owner may migrate this installation's old unscoped records.
   if(remote.user.legacyOwner&&!rawBackup&&!Object.values(data.sessions).some(s=>completedSets(s).length)){
    const legacy=localStorage.getItem('maxxxila-gym-v1');

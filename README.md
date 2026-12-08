@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.5.0.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.5.1.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -26,6 +26,10 @@ Telegram accounts use separate localStorage keys ending in their user ID. The
 server verifies Telegram's signed initData before reading or writing D1 rows.
 Only the verified original owner (Telegram username `maxxxila`) can automatically
 migrate this installation's legacy unscoped records. The source is never removed.
+While the account server is unavailable, the original owner's Telegram app can
+continue reading and saving the existing device log under its old keys. The local
+username hint never authorizes a copy or upload: the server must verify the owner
+before switching to personal storage. Other Telegram users use their own cache.
 Other accounts start with a separate three-day template without the owner's loads.
 Each set saves locally immediately and queues a personal cloud save.
 Exercise templates are optional `plan` data in the same backup. Editing preserves

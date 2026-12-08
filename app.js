@@ -1,11 +1,19 @@
 'use strict';
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;
-const DATA_KEY = 'maxxxila-gym-v1'+accountSuffix;
-const PREFS_KEY = 'maxxxila-gym-preferences'+accountSuffix;
-const TIMER_KEY = 'maxrep-rest-timer'+accountSuffix;
+const ACCOUNT_DATA_KEY = 'maxxxila-gym-v1'+accountSuffix;
+const ACCOUNT_PREFS_KEY = 'maxxxila-gym-preferences'+accountSuffix;
+const ACCOUNT_TIMER_KEY = 'maxrep-rest-timer'+accountSuffix;
+// Continue the owner's existing device log while the account server is unavailable.
+// This username hint selects local storage only; the server must verify ownership
+// before any legacy records can be copied to a personal account or uploaded.
+let legacyLocal = false;
+try { legacyLocal=launchUser!=='local' && tg.initDataUnsafe.user.username?.toLowerCase()==='maxxxila' && !localStorage.getItem(ACCOUNT_DATA_KEY) && Boolean(localStorage.getItem('maxxxila-gym-v1')); } catch {}
+let DATA_KEY = legacyLocal?'maxxxila-gym-v1':ACCOUNT_DATA_KEY;
+let PREFS_KEY = legacyLocal?'maxxxila-gym-preferences':ACCOUNT_PREFS_KEY;
+let TIMER_KEY = legacyLocal?'maxrep-rest-timer':ACCOUNT_TIMER_KEY;
 const app = document.querySelector('#app');
 const editor = document.querySelector('#editor');
 const clone = value => JSON.parse(JSON.stringify(value));

@@ -11,18 +11,19 @@ class Element{
  constructor(){this.dataset={};this.style={};this.classList={toggle(){},add(){},remove(){},contains(){return false;}};this.events={};this.hidden=true;this.innerHTML='';}
  addEventListener(type,fn){(this.events[type]??=[]).push(fn);}querySelector(){return null;}querySelectorAll(){return [];}prepend(){}append(){}remove(){}setAttribute(){}getAttribute(){return null;}showModal(){this.open=true;}close(){this.open=false;}
 }
-function instance(id){
+function instance(id,fixture={}){
  const elements=new Map();const el=s=>{if(!elements.has(s))elements.set(s,new Element());return elements.get(s);};
  const document={querySelector:el,querySelectorAll:()=>[],createElement:()=>new Element(),events:{},addEventListener(type,fn){(this.events[type]??=[]).push(fn);},documentElement:{dataset:{},lang:'ru'},body:{dataset:{},classList:{toggle(){}}},hidden:false};
  const counters={beeps:0,vibrations:0},context={document,localStorage:storage,location:{search:''},console,URL,URLSearchParams,AbortSignal,Blob,Number,JSON,Set,Map,Math,Intl,Date:class extends Date{constructor(...args){super(...(args.length?args:[Date.UTC(2026,11,7,10)]));}static now(){return Date.UTC(2026,11,7,10);}},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){},navigator:{vibrate(){counters.vibrations++;}},confirm:()=>true,FormData:class{constructor(target){this.values=target.values;}get(k){return this.values[k]??null;}has(k){return this.values[k]!==undefined;}}};
  context.window=context;context.addEventListener=()=>{};context.scrollTo=()=>{};
  context.AudioContext=class{state='running';currentTime=0;destination={};resume(){return Promise.resolve();}createOscillator(){counters.beeps++;return {frequency:{},connect(){},start(){},stop(){}};}createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}};
- context.Telegram={WebApp:{initData:'test-init-'+id,initDataUnsafe:{user:{id}},ready(){},expand(){},BackButton:{onClick(){},show(){},hide(){}},HapticFeedback:{impactOccurred(){},notificationOccurred(){counters.vibrations++;}}}};
+ context.Telegram={WebApp:{initData:'test-init-'+id,initDataUnsafe:{user:{id,username:fixture.username}},ready(){},expand(){},BackButton:{onClick(){},show(){},hide(){}},HapticFeedback:{impactOccurred(){},notificationOccurred(){counters.vibrations++;}}}};
  context.fetch=async(url,options)=>{
+  if(fixture.offline)throw Error('offline');
   assert.equal(options.headers.Authorization,'tma test-init-'+id);
   if(url.endsWith('/api/coach')){coachCalls++;return Response.json({answer:'Answer',sources:[]});}
   const row=rows.get(id)||{revision:0,state:null};
-  if(!options.method)return Response.json({...row,user:{id:String(id),name:'Test',legacyOwner:id===111}});
+  if(!options.method)return Response.json({...row,user:{id:String(id),name:'Test',legacyOwner:id===111||fixture.owner===true}});
   const body=JSON.parse(options.body);if(body.revision!==row.revision)return Response.json({error:'conflict',...row},{status:409});
   rows.set(id,{state:body.state,revision:row.revision+1});return Response.json({revision:row.revision+1});
  };
@@ -40,6 +41,20 @@ const tick=()=>new Promise(r=>setImmediate(r));
  assert.ok(rows.get(111).state.plan);assert.equal(coachCalls,0);
  assert.match(b.run('homeHTML()'),/<span>\/ 3<\/span>/);
  assert.match(a.run('homeHTML()'),/<span>\/ 5<\/span>/);
+ const offline={username:'maxxxila',offline:true,owner:true},owner=instance(333,offline);await tick();
+ assert.equal(owner.run('legacyLocal'),true);assert.equal(owner.run('cloudStatus'),'offline');
+ assert.equal(owner.run('data.sessions["2026-12-07_0"].exercises[0].sets[0].w'),61);
+ owner.run('mutate(next=>{next.sessions["2026-12-07_0"].exercises[0].sets[0].w=62})');
+ assert.equal(store.get('maxxxila-gym-v1:333'),undefined);
+ const sourceBeforeMigration=store.get('maxxxila-gym-v1');assert.equal(JSON.parse(sourceBeforeMigration).sessions['2026-12-07_0'].exercises[0].sets[0].w,62);
+ offline.offline=false;await owner.run('connectAccount()');
+ assert.equal(owner.run('legacyLocal'),false);assert.equal(owner.run('cloudStatus'),'saved');
+ assert.equal(rows.get(333).state.sessions['2026-12-07_0'].exercises[0].sets[0].w,62);
+ assert.equal(store.get('maxxxila-gym-v1'),sourceBeforeMigration);
+ const forged=instance(444,{username:'maxxxila'});await tick();await forged.run('saveCloud()');
+ assert.equal(rows.has(444),false);assert.equal(store.has('maxxxila-gym-v1:444'),false);
+ const stranger=instance(555,{username:'other',offline:true});await tick();
+ assert.equal(stranger.run('legacyLocal'),false);assert.ok(!stranger.run('JSON.stringify(data)').includes('PRIVATE LEGACY'));
  a.run('showFeedback("2026-12-07_0")');const form={id:'feedback-form',values:{minutes:'45',difficulty:'6',notes:'Harder chest'},querySelectorAll:()=>[{dataset:{ratingName:'PRIVATE LEGACY'},value:'hard'}]};
  for(const fn of a.el('#editor').events.submit)await fn({target:form,preventDefault(){}});
  assert.equal(a.run('data.sessions["2026-12-07_0"].feedback.minutes'),45);assert.equal(a.run('data.sessions["2026-12-07_0"].feedback.difficulty'),6);assert.equal(a.run('data.sessions["2026-12-07_0"].exercises[0].sets[0].w'),61);
