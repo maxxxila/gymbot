@@ -62,3 +62,20 @@ or logged by application code. Only the requesting account's last six workouts
 and profile are forwarded, using `store:false`. No OpenAI key is needed for
 saving, program generation, conservative progression, feedback or rest alerts.
 Real OpenAI delivery requires a user key and is not covered by the mocked test.
+
+## Production rollout: 8 December 2026
+
+Worker v0.5.1 was deployed in `tessellate.tutov@gmail.com`'s account as active
+version `1e48caae` at 12:27:41 UTC. The public root returned v0.5.1 with status
+`ready`; `/api/state` without Telegram authorization returned `{"error":"auth"}`.
+The existing `DB` binding was retained. A read-only query confirmed both
+`accounts` and `account_backups` tables are available. No account rows or workout
+records were inserted, modified or removed during these deployment checks.
+
+The full Worker editor contents matched the repository source before deployment
+(18,610 UTF-16 code units; FNV-1a 32-bit `68cb532f`). Existing bot secrets and
+webhook configuration were retained. Frontend v0.5.1 was already live on GitHub
+Pages and the separate Cloudflare frontend. Users need to reopen the Mini App in
+Telegram to run their first authenticated sync. Actual iPhone history and a paid
+OpenAI response were not inspected or tested during this rollout.
+
