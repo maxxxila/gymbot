@@ -38,6 +38,8 @@ const tick=()=>new Promise(r=>setImmediate(r));
  assert.equal(store.get('maxxxila-gym-v1'),JSON.stringify(legacy));
  assert.ok(!b.run('JSON.stringify(data)').includes('PRIVATE LEGACY'));assert.ok(b.run('plan.flatMap(d=>d[1]).every(e=>e[1]===0)'));
  assert.ok(rows.get(111).state.plan);assert.equal(coachCalls,0);
+ assert.match(b.run('homeHTML()'),/<span>\/ 3<\/span>/);
+ assert.match(a.run('homeHTML()'),/<span>\/ 5<\/span>/);
  a.run('showFeedback("2026-12-07_0")');const form={id:'feedback-form',values:{minutes:'45',difficulty:'6',notes:'Harder chest'},querySelectorAll:()=>[{dataset:{ratingName:'PRIVATE LEGACY'},value:'hard'}]};
  for(const fn of a.el('#editor').events.submit)await fn({target:form,preventDefault(){}});
  assert.equal(a.run('data.sessions["2026-12-07_0"].feedback.minutes'),45);assert.equal(a.run('data.sessions["2026-12-07_0"].feedback.difficulty'),6);assert.equal(a.run('data.sessions["2026-12-07_0"].exercises[0].sets[0].w'),61);
