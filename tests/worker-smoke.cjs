@@ -27,7 +27,9 @@ const assert=require('node:assert/strict');
  for(const command of ['start','workout','history','progress','settings','help','donate']){
   calls.length=0;
   assert.equal((await worker.fetch(request('/webhook','POST',{message:{chat:{id:123,type:'private'},from:{language_code:'ru'},text:'/'+command+'@maxxxila_gymbot'}},headers),env)).status,200);
-  const sent=calls.find(c=>c.method==='sendMessage');assert.ok(sent,command);assert.ok(!sent.body.text.includes('жим 60 4'));
+  const sent=calls.find(c=>c.method==='sendMessage');assert.ok(sent,command);
+  if(command==='help')assert.match(sent.body.text,/один подход, 60 кг, 4 повтора/);
+  else assert.ok(!sent.body.text.includes('жим 60 4'));
   if(['history','progress','settings'].includes(command))assert.ok(sent.body.reply_markup.inline_keyboard[0][0].web_app.url.endsWith('?tab='+command));
  }
  calls.length=0;

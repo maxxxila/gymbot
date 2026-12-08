@@ -1,0 +1,58 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const {createHmac,webcrypto}=require('node:crypto');
+const {spawnSync}=require('node:child_process');
+global.crypto=webcrypto;
+const dbFile=path.join(os.tmpdir(),'maxrep-accounts-'+process.pid+'.sqlite');
+const python=`import json,sqlite3,sys
+x=json.load(sys.stdin)
+c=sqlite3.connect(x['file'])
+c.row_factory=sqlite3.Row
+out=[]
+with c:
+ for s in x['statements']:
+  q=c.execute(s['sql'],s.get('params',[]))
+  rows=[dict(r) for r in q.fetchall()] if q.description else []
+  out.append({'results':rows,'meta':{'changes':max(0,q.rowcount)}})
+c.close()
+print(json.dumps(out))`;
+function execute(statements){const result=spawnSync('python',['-c',python],{input:JSON.stringify({file:dbFile,statements}),encoding:'utf8'});if(result.status!==0)throw Error(result.stderr);return JSON.parse(result.stdout);}
+class Statement{constructor(sql,params=[]){this.sql=sql;this.params=params;}bind(...params){return new Statement(this.sql,params);}async run(){return execute([this])[0];}async first(){return execute([this])[0].results[0]||null;}async all(){return execute([this])[0];}}
+const db={prepare:sql=>new Statement(sql),batch:async statements=>execute(statements)};
+const token='test-token',now=Math.floor(Date.now()/1000);
+function signed(id,extra={}){const p=new URLSearchParams({auth_date:String(now),user:JSON.stringify({id,first_name:'User '+id,username:id===111?'maxxxila':'other'}),...extra});const check=[...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');const key=createHmac('sha256','WebAppData').update(token).digest();p.set('hash',createHmac('sha256',key).update(check).digest('hex'));return p.toString();}
+const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:[{name,t:90,sets:[{w:60,r:4,done:true}]}]}},preferences:{lang:'ru',size:'normal',restAlert:'sound'}});
+(async()=>{
+ for(const sql of fs.readFileSync(path.join(__dirname,'../worker/schema.sql'),'utf8').split(';').map(x=>x.trim()).filter(Boolean))execute([{sql}]);
+ const source=fs.readFileSync(path.join(__dirname,'../worker/index.js'),'utf8');
+ const module=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const worker=module.default,env={BOT_TOKEN:token,DB:db};
+ async function call(route,id=111,method='GET',body,auth=signed(id),origin='https://maxxxila.github.io'){
+  return worker.fetch(new Request('https://maxrep.test'+route,{method,headers:{Origin:origin,Authorization:'tma '+auth,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env);
+ }
+ assert.equal((await call('/api/state')).status,200);
+ assert.equal((await (await call('/api/state')).json()).user.legacyOwner,true);
+ assert.equal((await call('/api/state',111,'GET',null,signed(111,{auth_date:String(now-50000)}))).status,401);
+ assert.equal((await call('/api/state',111,'GET',null,signed(111,{auth_date:String(now+1000)}))).status,401);
+ assert.equal((await call('/api/state',111,'GET',null,signed(111)+'&user={}')).status,401);
+ assert.equal((await call('/api/state',111,'GET',null,signed(111).replace('User+111','Forged'))).status,401);
+ assert.equal((await call('/api/state',111,'GET',null,signed(111),'https://evil.test')).status,403);
+ assert.equal((await call('/api/state',111,'PUT',{revision:0,state:state('Alice bench')})).status,200);
+ assert.equal((await call('/api/state',222,'PUT',{revision:0,state:state('Bob row')})).status,200);
+ const alice=await (await call('/api/state?user_id=222',111)).json();assert.equal(alice.state.sessions['2026-12-07_0'].exercises[0].name,'Alice bench');
+ const bob=await (await call('/api/state',222)).json();assert.equal(bob.state.sessions['2026-12-07_0'].exercises[0].name,'Bob row');assert.equal(bob.user.legacyOwner,false);
+ assert.equal((await call('/api/state',111,'PUT',{revision:0,state:state('overwrite')})).status,409);
+ assert.equal((await call('/api/state',111,'PUT',{revision:1,state:{...state('x'),apiKey:'do-not-store'}})).status,400);
+ assert.equal((await call('/api/state',111,'PUT',{revision:1,state:{sessions:{'2026-02-30_0':{date:'2026-02-30',day:0,exercises:[]}}}})).status,400);
+ assert.equal((await call('/api/state',111,'PUT',{revision:1,state:{sessions:{}}})).status,200);
+ const backups=await (await call('/api/backups',111)).json();assert.equal(backups.backups[0].state.sessions['2026-12-07_0'].exercises[0].name,'Alice bench');
+ assert.equal((await (await call('/api/backups',222)).json()).backups.length,0);
+ const calls=[];global.fetch=async(url,options)=>{calls.push({url,options,payload:JSON.parse(options.body)});return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Your own records only.',annotations:[{type:'url_citation',url:'https://acsm.org/',title:'ACSM'}]}]}]});};
+ const answer=await call('/api/coach',222,'POST',{apiKey:'sk-test-bob-1234567890',question:'Review my workout',lang:'en',web:true});assert.equal(answer.status,200);assert.equal((await answer.json()).sources[0].title,'ACSM');
+ assert.equal(calls.length,1);assert.match(calls[0].payload.input,/Bob row/);assert.ok(!calls[0].payload.input.includes('Alice'));assert.equal(calls[0].payload.store,false);assert.equal(calls[0].options.headers.Authorization,'Bearer sk-test-bob-1234567890');
+ assert.deepEqual(calls[0].payload.tools[0].filters.allowed_domains,['acsm.org','exerciseismedicine.org','pubmed.ncbi.nlm.nih.gov','nhs.uk','acefitness.org']);
+ assert.equal((await call('/api/coach',111,'POST',{question:'No key',lang:'ru'})).status,400);assert.equal(calls.length,1);
+ console.log('PASS: real SQLite, signed Telegram identities, tampering/expiry/origin rejection, two-user isolation, revision conflicts, retained backups, optional BYOK coach and private context.');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{try{fs.unlinkSync(dbFile);}catch{}});

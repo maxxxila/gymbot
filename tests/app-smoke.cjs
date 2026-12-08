@@ -16,6 +16,8 @@ const server=http.createServer(async(req,res)=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
  const context=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true});
+ // Exercise the existing-user program without touching any real browser profile.
+ await context.addInitScript(()=>{if(!localStorage.getItem('maxxxila-gym-v1'))localStorage.setItem('maxxxila-gym-v1',JSON.stringify({sessions:{}}));});
  await context.route('https://telegram.org/**',r=>r.abort());
  // Fulfill local assets directly on hosts that deny loopback networking.
  await context.route('http://127.0.0.1:8765/**',async route=>{
@@ -58,6 +60,7 @@ const server=http.createServer(async(req,res)=>{
  assert.equal(await page.locator('[data-field="w"]').first().inputValue(),'62.5');
  results.push('editor keeps completed sets and saves future template');
  await page.locator('[data-action="finish"]').click();
+ await page.locator('[data-feature="feedback-close"]').click();
  assert.equal(await page.locator('.session-card').count(),1);await page.locator('.session-card summary').click();
  assert.ok((await page.locator('.history-exercise').innerText()).includes('62,5'));
  await page.locator('nav [data-tab="progress"]').click();assert.ok(await page.locator('.chart').count()>0);

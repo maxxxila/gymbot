@@ -1,11 +1,13 @@
 'use strict';
-const VERSION = '0.4.4';
-const DATA_KEY = 'maxxxila-gym-v1';
-const PREFS_KEY = 'maxxxila-gym-preferences';
-const TIMER_KEY = 'maxrep-rest-timer';
+const VERSION = '0.5.0';
+const tg = window.Telegram?.WebApp;
+const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
+const accountSuffix = launchUser==='local'?'':':'+launchUser;
+const DATA_KEY = 'maxxxila-gym-v1'+accountSuffix;
+const PREFS_KEY = 'maxxxila-gym-preferences'+accountSuffix;
+const TIMER_KEY = 'maxrep-rest-timer'+accountSuffix;
 const app = document.querySelector('#app');
 const editor = document.querySelector('#editor');
-const tg = window.Telegram?.WebApp;
 const clone = value => JSON.parse(JSON.stringify(value));
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = value => String(value).toLowerCase().replace(/ё/g,'е').replace(/[–—-]/g,' ').replace(/\s+/g,' ').trim();
@@ -31,7 +33,7 @@ try {
   if (rawBackup) { const x=JSON.parse(rawBackup); if (!validateBackup(x)) throw Error('invalid'); data=x; }
 } catch { storageBlocked=true; }
 try { const p=JSON.parse(localStorage.getItem(PREFS_KEY)); if (p && ['ru','en'].includes(p.lang) && ['compact','normal','large'].includes(p.size)) prefs=p; } catch {}
-let plan = clone(data.plan || defaultPlan);
+let plan = clone(data.plan || (rawBackup?defaultPlan:starterPlan));
 let day = (new Date().getDay()+6)%7;
 let tab = ['history','progress','settings'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'work';
 let workoutOpen = false;
@@ -96,7 +98,7 @@ function startRest(seconds,name) { const sec=Number(seconds); if (!Number.isFini
 function paintRest() {
   const el=document.querySelector('#timer'); el.hidden=!rest; document.body.classList.toggle('timing',!!rest); if (!rest) return;
   const n=Math.max(0,Math.ceil((rest.deadline-Date.now())/1000));
-  if (!n && !rest.notified) { rest.notified=true; saveRest(); clearInterval(restInterval); try { tg?.HapticFeedback?.notificationOccurred('success'); } catch {} }
+  if (!n && !rest.notified) { rest.notified=true; saveRest(); clearInterval(restInterval); window.maxrepRestAlert?.(); }
   const signature=prefs.lang+':'+Boolean(n);
   if (el.dataset.state!==signature) {
     el.dataset.state=signature;
@@ -249,7 +251,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.addSet!==undefined){const i=Number(b.dataset.addSet),id=sessionId(),sets=session().exercises[i].sets;if(sets.length>=500)return;const last=sets.at(-1)||{w:0,r:10};if(mutate(next=>next.sessions[id].exercises[i].sets.push({w:last.w,r:last.r,done:false})))render();return;}
   if(b.dataset.resume!==undefined){day=Number(b.dataset.resume);workoutOpen=true;navigate('work');return;}
   switch(b.dataset.action){
-    case 'open-workout':workoutOpen=true;notice('');render();window.scrollTo({top:0});break;
+    case 'open-workout':{const id=sessionId();session();if(!data.sessions[id].startedAt&&!mutate(next=>{next.sessions[id].startedAt=new Date().toISOString();next.sessions[id].title=plan[day][0];}))break;workoutOpen=true;notice('');render();window.scrollTo({top:0});break;}
     case 'close-workout':workoutOpen=false;notice('');render();window.scrollTo({top:0});break;
     case 'exercise-add':showEditor();break;
     case 'editor-close':editor.close();break;
@@ -265,10 +267,10 @@ document.addEventListener('click',e=>{
     case 'rest-more':if(rest){rest.deadline=Math.max(Date.now(),rest.deadline)+30000;rest.notified=false;saveRest();paintRest();}break;
     case 'rest-stop':stopRest();break;
     case 'finish':finishWorkout();break;
-    case 'export':download('maxrep-backup-'+today()+'.json',JSON.stringify(data,null,2),'application/json');break;
+    case 'export':download('maxrep-backup-'+today()+'.json',JSON.stringify(window.maxrepSnapshot?.()||data,null,2),'application/json');break;
     case 'export-raw':download('maxrep-original-'+today()+'.json',rawBackup,'application/json');break;
     case 'markdown':download('MAXREP-'+today()+'.md',markdown(),'text/markdown;charset=utf-8');break;
-    case 'clear':if(confirm(phrase('Удалить все тренировки на этом устройстве? Скачай копию перед удалением. Программа и настройки сохранятся.','Delete all workouts on this device? Download a backup first. Your program and settings are kept.'))){if(storageBlocked||conflict){storageWarning();break;}if(mutate(next=>{next.sessions={};})){quickPending=null;quickMessage='';quickDraft='';stopRest();render();notice(phrase('История очищена.','History cleared.'));}}break;
+    case 'clear':if(confirm(phrase('Очистить историю этого аккаунта? В Telegram удаление синхронизируется на другие устройства. Сначала скачай резервную копию. Программа и настройки сохранятся.','Clear workout history for this account? In Telegram, deletion syncs to other devices. Download a backup first. Your program and settings are kept.'))){if(storageBlocked||conflict){storageWarning();break;}if(mutate(next=>{next.sessions={};})){quickPending=null;quickMessage='';quickDraft='';stopRest();render();notice(phrase('История очищена.','History cleared.'));}}break;
     case 'check-updates':checkUpdates();break;
   }
 });

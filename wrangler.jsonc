@@ -1,5 +1,6 @@
 {
   "name": "maxxxilagymbot",
   "main": "worker/index.js",
-  "compatibility_date": "2026-11-01"
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [{"binding":"DB","database_name":"maxrep-accounts","database_id":"044240da-5faf-48b4-9b45-71402c1f25f2"}]
 }

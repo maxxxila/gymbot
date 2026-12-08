@@ -1,13 +1,13 @@
 # MAXREP
 
-Personal workout tracker and Telegram Mini App. Version 0.4.4.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.5.0.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
 
 The frontend is static HTML/CSS/JavaScript, published from `main` by GitHub Pages.
 `index.html` loads `program.js` (default program, translations and aliases),
-`app.js` (state and behavior), and `style.css`. The older `premium-*.js` files
+`app.js` (state and behavior), `features.js` (accounts, alerts, feedback and optional GPT), and `style.css`. The older `premium-*.js` files
 are historical and are not loaded. The approved `angel-hero.webp` is unchanged.
 
 ## Local preview
@@ -17,17 +17,49 @@ http://127.0.0.1:8765/.
 
 ## Data
 
-Existing `maxxxila-gym-v1` localStorage data and
-`maxxxila-gym-preferences` settings are retained. Each set saves immediately.
+Existing `maxxxila-gym-v1` localStorage data and settings remain intact.
+Telegram accounts use separate localStorage keys ending in their user ID. The
+server verifies Telegram's signed initData before reading or writing D1 rows.
+Only the verified original owner (Telegram username `maxxxila`) can automatically
+migrate this installation's legacy unscoped records. The source is never removed.
+Other accounts start with a separate three-day template without the owner's loads.
+Each set saves locally immediately and queues a personal cloud save.
 Exercise templates are optional `plan` data in the same backup. Editing preserves
 completed sets. Previous completed sessions supply starting weights and reps.
 The rest timer stores its absolute deadline separately and resumes after reload.
 
-Data stays in the current browser/WebView. To move between a browser, Telegram,
-or devices, export JSON from Settings and import it on the other device.
+Telegram synchronizes workouts, program, profile, preferences and feedback through
+the Worker and its D1 `DB` binding. Standalone browsers work locally without login.
+Revision checks prevent silent overwrites. Disjoint changes merge; conflicting
+edits pause synchronization and offer exports and an explicit choice. Original
+copies are retained locally. D1 saves a daily previous version, and also backs up
+before removing completed records. Settings can export the last ten saved versions.
+JSON export/import remains available for manual transfer.
 Import replaces history and templates after confirmation and validates the whole
 backup before writing. Invalid stored data is kept intact and can be downloaded.
 Concurrent windows stop saving when another window changes the data.
+
+## Training and optional GPT
+
+After finishing, users can record duration, effort (1–10), notes and exercise
+ratings. Two complete, equally loaded sessions rated easy may add one rep to a
+future session, capped at 12; loads and past records are not raised or rewritten.
+The profile and starter template work without GPT. Beginner references link to
+the ACSM progression position stand. A zero initial load means the trainee must
+select their own load, not a recommended working weight.
+
+Rest alerts support sound, vibration, both and silent modes. Web Audio is unlocked
+by a user gesture. Mobile operating systems may suspend timers/audio in the
+background; vibration depends on Telegram/device support.
+
+GPT is optional BYOK. Each user enters their own OpenAI API key for that open app
+session. The key stays in memory, is not stored in D1/localStorage or exported,
+and is forwarded to OpenAI only when the user submits a question. The server
+loads only that authenticated user's profile and latest six logged workouts.
+Requests use GPT-6.1 Terra through Responses API with low reasoning effort,
+`store:false` and a 3000-token output cap. Optional
+web search is restricted to the configured primary fitness/health domains.
+Responses are advice for review and never automatically modify records or plans.
 
 ## Checks
 
@@ -40,6 +72,21 @@ The browser suite covers manual and quick logging, ambiguity, undo, rest timer
 restoration, editing templates without losing sets, finishing, history, progress,
 JSON backup round trip, invalid import, English, text sizing, rest days, and
 320–620 px layouts. Assets are fulfilled directly from disk for restricted hosts.
+
+Dependency-free checks:
+
+```
+node tests/worker-smoke.cjs
+node tests/accounts.cjs
+node tests/features.cjs
+```
+
+The account suite uses real SQLite through Python 3 and tests signed identities,
+two-user isolation, expiry/tampering, revision conflicts, backups and a mocked
+OpenAI request. Client tests run in isolated VM contexts with synthetic data.
+They test migration, independent accounts, alert selection, feedback, optional
+key privacy, adaptation and conflict recovery. They do not prove physical audio,
+phone vibration or an actual paid OpenAI request.
 
 Telegram BackButton, theme and haptics are optional integrations; the frontend
 also works without Telegram. Real-device WebView and haptic behavior require a
