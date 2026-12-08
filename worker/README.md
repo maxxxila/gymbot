@@ -8,7 +8,7 @@ Worker URL: https://maxxxilagymbot.tessellate-tutov.workers.dev
 
 ## Configure
 
-Deploy `worker/index.js` using `npx wrangler deploy` from the repository root
+Deploy `worker/index.js` using `npx wrangler deploy --config worker/wrangler.jsonc` from the repository root
 or the Cloudflare code editor. Production needs encrypted `BOT_TOKEN` and
 `WEBHOOK_SECRET` secrets. Never commit either value.
 
@@ -45,11 +45,14 @@ It does not send messages to real users or prove a production webhook is live.
 The Worker also handles `/api/state` (GET/PUT), `/api/backups` (GET), and
 `/api/coach` (POST). These routes require `Authorization: tma <initData>` signed
 by Telegram for this bot, with an auth_date no older than 12 hours. User IDs in
-the URL/body do not grant access. CORS permits only the GitHub Pages origin.
+the URL/body do not grant access. CORS permits only the GitHub Pages and the
+production Cloudflare frontend origins.
 No user-controlled SQL is interpolated.
 
 Create the D1 tables using `worker/schema.sql` and bind the database as `DB`.
-`wrangler.jsonc` contains the database identifier (not a secret). State writes
+`worker/wrangler.jsonc` contains the database identifier (not a secret). Root
+`wrangler.jsonc` deploys the separate static frontend, without bot secrets or D1.
+State writes
 use optimistic revisions; stale writes return HTTP 409 with that user's own
 current state. D1 batches atomically preserve daily/destructive-change backups
 before updating. Backups are accessible only with the same verified user ID.

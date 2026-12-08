@@ -6,6 +6,10 @@ Workout tracker and Telegram Mini App with personal accounts. Version 0.5.0.
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
 
 The frontend is static HTML/CSS/JavaScript, published from `main` by GitHub Pages.
+The Cloudflare frontend at https://maxxxilagymbot.tutov-bim.workers.dev also builds
+from this repository. Root `wrangler.jsonc` publishes only the eight allowlisted
+browser assets assembled by `scripts/build-static.cjs`. The Telegram/API Worker
+has its own config in `worker/wrangler.jsonc` and a separate Cloudflare account.
 `index.html` loads `program.js` (default program, translations and aliases),
 `app.js` (state and behavior), `features.js` (accounts, alerts, feedback and optional GPT), and `style.css`. The older `premium-*.js` files
 are historical and are not loaded. The approved `angel-hero.webp` is unchanged.

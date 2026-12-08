@@ -39,6 +39,8 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  assert.equal((await call('/api/state',111,'GET',null,signed(111)+'&user={}')).status,401);
  assert.equal((await call('/api/state',111,'GET',null,signed(111).replace('User+111','Forged'))).status,401);
  assert.equal((await call('/api/state',111,'GET',null,signed(111),'https://evil.test')).status,403);
+ const hosted=await call('/api/state',111,'GET',null,signed(111),'https://maxxxilagymbot.tutov-bim.workers.dev');
+ assert.equal(hosted.status,200);assert.equal(hosted.headers.get('Access-Control-Allow-Origin'),'https://maxxxilagymbot.tutov-bim.workers.dev');
  assert.equal((await call('/api/state',111,'PUT',{revision:0,state:state('Alice bench')})).status,200);
  assert.equal((await call('/api/state',222,'PUT',{revision:0,state:state('Bob row')})).status,200);
  const alice=await (await call('/api/state?user_id=222',111)).json();assert.equal(alice.state.sessions['2026-12-07_0'].exercises[0].name,'Alice bench');

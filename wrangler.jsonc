@@ -1,6 +1,7 @@
 {
   "name": "maxxxilagymbot",
-  "main": "worker/index.js",
+  "account_id": "b985f6cc490e3f85492dcfe4fa1aa2b6",
   "compatibility_date": "2026-11-01",
-  "d1_databases": [{"binding":"DB","database_name":"maxrep-accounts","database_id":"044240da-5faf-48b4-9b45-71402c1f25f2"}]
+  "build": {"command": "node scripts/build-static.cjs"},
+  "assets": {"directory": "./.dist"}
 }

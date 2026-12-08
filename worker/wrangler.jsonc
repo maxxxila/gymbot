@@ -1,0 +1,7 @@
+{
+  "name": "maxxxilagymbot",
+  "account_id": "6f97d99c4cfe4d6f7bfb7b0be6d56c0f",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [{"binding":"DB","database_name":"maxrep-accounts","database_id":"044240da-5faf-48b4-9b45-71402c1f25f2"}]
+}

@@ -61,6 +61,7 @@ async function setup(env,origin){
  return {ok:webhook.url===origin+'/webhook',bot:me.username,webhook_url:webhook.url,pending_update_count:webhook.pending_update_count,commands:COMMANDS.ru.map(c=>c[0])};
 }
 const APP_ORIGIN='https://maxxxila.github.io';
+const APP_ORIGINS=new Set([APP_ORIGIN,'https://maxxxilagymbot.tutov-bim.workers.dev']);
 const encoder=new TextEncoder();
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const bounded=(x,n=2000)=>typeof x==='string'&&x.length<=n;
@@ -91,11 +92,11 @@ async function verifyUser(initData,token,now=Date.now()){
  const user=JSON.parse(params.get('user')||'null');if(!record(user)||!Number.isSafeInteger(user.id)||user.id<=0)throw Error('unauthorized');
  return {id:String(user.id),name:typeof user.first_name==='string'?user.first_name.slice(0,100):'',legacyOwner:typeof user.username==='string'&&user.username.toLowerCase()==='maxxxila'};
 }
-function jsonReply(req,value,status=200){const origin=req.headers.get('Origin');return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':origin===APP_ORIGIN?origin:APP_ORIGIN,'Vary':'Origin','Access-Control-Allow-Methods':'GET, PUT, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type'}});}
+function jsonReply(req,value,status=200){const origin=req.headers.get('Origin');return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':APP_ORIGINS.has(origin)?origin:APP_ORIGIN,'Vary':'Origin','Access-Control-Allow-Methods':'GET, PUT, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type'}});}
 async function bodyJSON(req){const raw=await req.text();if(encoder.encode(raw).byteLength>1000000)throw Error('size');return JSON.parse(raw);}
 async function accountAPI(req,env){
  const path=new URL(req.url).pathname;
- if(req.headers.get('Origin')&&req.headers.get('Origin')!==APP_ORIGIN)return jsonReply(req,{error:'origin'},403);
+ if(req.headers.get('Origin')&&!APP_ORIGINS.has(req.headers.get('Origin')))return jsonReply(req,{error:'origin'},403);
  if(req.method==='OPTIONS')return jsonReply(req,{ok:true});
  let user;try{user=await verifyUser(req.headers.get('Authorization')?.replace(/^tma /,''),env.BOT_TOKEN);}catch{return jsonReply(req,{error:'auth'},401);}
  if(!env.DB)return jsonReply(req,{error:'storage_unavailable'},503);
