@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.5.1';
+const VERSION = '0.5.2';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;
@@ -316,3 +316,4 @@ window.addEventListener('storage',e=>{if(e.key===DATA_KEY){conflict=true;storage
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(currentDate!==today()){if(editor.open)editor.close();render();}paintRest();}});
 try{tg?.ready();tg?.expand();tg?.setHeaderColor?.('#100d16');tg?.setBackgroundColor?.('#100d16');tg?.setBottomBarColor?.('#15111d');tg?.BackButton?.onClick(()=>{workoutOpen=false;render();window.scrollTo({top:0});});}catch{}
 render();
+

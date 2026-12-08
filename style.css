@@ -29,3 +29,6 @@ textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-b
 
 /* Keep the day picker above the hero overlap so the active pill is not clipped. */
 .days{position:relative;z-index:1}
+
+.schedule-picker{min-width:0;margin:4px 0;padding:14px 0;border:0}.schedule-picker legend{font-weight:600}.schedule-picker p{margin:8px 0}.schedule-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.schedule-days label{position:relative;display:block;margin:0;cursor:pointer}.schedule-days input{position:absolute;opacity:0;width:1px;height:1px}.schedule-days span{display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--line);border-radius:10px;font-size:.8rem}.schedule-days input:checked+span{background:var(--accent);color:#100d16;border-color:var(--accent);font-weight:700}.schedule-days input:focus-visible+span{outline:2px solid var(--text);outline-offset:3px}.instructor-note{display:flex;align-items:flex-start;gap:8px;margin:12px 0;padding:10px 12px;border:1px solid #a57c3a;border-radius:10px;color:#f4d390;background:#b67c1414;font-size:.82rem;line-height:1.5}.instructor-note>span:first-child{flex:none}
+

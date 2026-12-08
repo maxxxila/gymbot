@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.5.1.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.5.2.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -56,6 +56,19 @@ The profile and starter template work without GPT. Beginner references link to
 the ACSM progression position stand. A zero initial load means the trainee must
 select their own load, not a recommended working weight.
 
+Users choose any 1–7 weekdays in Settings → My program. Saving the profile only
+stores the selection. Save and apply days moves existing templates in order;
+additional days repeat templates. Building a basic program also uses the saved
+weekdays. Neither action rewrites history or already opened sessions. Legacy
+profiles without a weekday list use their existing program's days.
+
+For beginners, known technique-sensitive free-weight exercises display a warning
+icon and an instructor supervision note. The rule recognizes Russian/English
+names (deadlifts, barbell presses/squats and related movements); unknown custom
+names are not automatically classified. This is a UI annotation, not a change
+to the workout or a personalized assessment. Technique reference:
+https://www.acefitness.org/continuing-education/certified/may-2025/8865/the-ace-do-it-better-series-the-romanian-deadlift/
+
 Rest alerts support sound, vibration, both and silent modes. Web Audio is unlocked
 by a user gesture. Mobile operating systems may suspend timers/audio in the
 background; vibration depends on Telegram/device support.
@@ -105,3 +118,4 @@ manual check in Telegram. The Cloudflare bot is separate; see `worker/README.md`
 Keep `VERSION` in `app.js`, `version.json` and the asset query versions in
 `index.html` aligned. Upload all frontend changes together, then verify the
 GitHub Pages deployment. Settings provides a manual update check.
+

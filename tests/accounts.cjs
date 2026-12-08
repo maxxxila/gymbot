@@ -28,6 +28,13 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  for(const sql of fs.readFileSync(path.join(__dirname,'../worker/schema.sql'),'utf8').split(';').map(x=>x.trim()).filter(Boolean))execute([{sql}]);
  const source=fs.readFileSync(path.join(__dirname,'../worker/index.js'),'utf8');
  const module=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ for(const days of [1,3,6,7]){
+  const profile={level:'beginner',goal:'general',days,adaptive:true,weekdays:Array.from({length:days},(_,i)=>i)};
+  assert.equal(module.validState({...state('Schedule'),profile}),true);
+  assert.equal(module.validState({...state('Schedule'),profile:{...profile,weekdays:[...profile.weekdays,0]}}),false);
+ }
+ for(const weekdays of [[1,1,2],[1,2,7],[1,2,-1],[1,2,2.5]])assert.equal(module.validState({...state('Invalid'),profile:{level:'beginner',goal:'general',days:3,adaptive:true,weekdays}}),false);
+ assert.equal(module.validState({...state('Legacy'),profile:{level:'experienced',goal:'strength',days:5,adaptive:true}}),true);
  const worker=module.default,env={BOT_TOKEN:token,DB:db};
  async function call(route,id=111,method='GET',body,auth=signed(id),origin='https://maxxxila.github.io'){
   return worker.fetch(new Request('https://maxrep.test'+route,{method,headers:{Origin:origin,Authorization:'tma '+auth,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env);
@@ -45,6 +52,10 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  assert.equal((await call('/api/state',222,'PUT',{revision:0,state:state('Bob row')})).status,200);
  const alice=await (await call('/api/state?user_id=222',111)).json();assert.equal(alice.state.sessions['2026-12-07_0'].exercises[0].name,'Alice bench');
  const bob=await (await call('/api/state',222)).json();assert.equal(bob.state.sessions['2026-12-07_0'].exercises[0].name,'Bob row');assert.equal(bob.user.legacyOwner,false);
+ const scheduled={...state('Private schedule'),profile:{level:'beginner',goal:'general',days:7,weekdays:[0,1,2,3,4,5,6],adaptive:true}};
+ assert.equal((await call('/api/state',333,'PUT',{revision:0,state:scheduled})).status,200);
+ assert.deepEqual((await (await call('/api/state',333)).json()).state,scheduled);
+ assert.equal((await call('/api/state',333,'PUT',{revision:1,state:{...scheduled,profile:{...scheduled.profile,weekdays:[0,1,2,3,4,5,5]}}})).status,400);
  assert.equal((await call('/api/state',111,'PUT',{revision:0,state:state('overwrite')})).status,409);
  assert.equal((await call('/api/state',111,'PUT',{revision:1,state:{...state('x'),apiKey:'do-not-store'}})).status,400);
  assert.equal((await call('/api/state',111,'PUT',{revision:1,state:{sessions:{'2026-02-30_0':{date:'2026-02-30',day:0,exercises:[]}}}})).status,400);
@@ -58,3 +69,4 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  assert.equal((await call('/api/coach',111,'POST',{question:'No key',lang:'ru'})).status,400);assert.equal(calls.length,1);
  console.log('PASS: real SQLite, signed Telegram identities, tampering/expiry/origin rejection, two-user isolation, revision conflicts, retained backups, optional BYOK coach and private context.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{try{fs.unlinkSync(dbFile);}catch{}});
+

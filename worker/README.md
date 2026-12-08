@@ -79,3 +79,9 @@ Pages and the separate Cloudflare frontend. Users need to reopen the Mini App in
 Telegram to run their first authenticated sync. Actual iPhone history and a paid
 OpenAI response were not inspected or tested during this rollout.
 
+Worker v0.5.2 was subsequently deployed as active version `6daa0266` on the same
+day. Profile validation now accepts 1–7 training days and an optional unique
+`weekdays` list (Monday=0 through Sunday=6) matching that count. Existing profiles
+without the new field remain valid. The schema, bot credentials, webhook and
+account rows were unchanged by this update.
+

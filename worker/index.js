@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.5.1';
+const VERSION='0.5.2';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}
@@ -69,7 +69,7 @@ const number=(x,max=2000)=>((typeof x==='number'||(typeof x==='string'&&x.trim()
 function validState(x){
  if(!record(x)||!record(x.sessions)||Object.keys(x.sessions).length>3000||Object.keys(x).some(k=>!['sessions','plan','profile','preferences'].includes(k)))return false;
  if(x.plan!==undefined&&(!Array.isArray(x.plan)||x.plan.length!==7||!x.plan.every(d=>Array.isArray(d)&&bounded(d[0],200)&&Array.isArray(d[1])&&d[1].length<=100&&d[1].every(e=>Array.isArray(e)&&bounded(e[0],160)&&e[0].trim()&&number(e[1])&&Number.isInteger(e[2])&&e[2]>0&&e[2]<=20&&Number.isInteger(e[3])&&e[3]>0&&e[3]<=1000&&number(e[4],1800)))))return false;
- if(x.profile!==undefined&&(!record(x.profile)||!['beginner','experienced'].includes(x.profile.level)||!['muscle','strength','general'].includes(x.profile.goal)||![3,4,5].includes(x.profile.days)||typeof x.profile.adaptive!=='boolean'||Object.keys(x.profile).some(k=>!['level','goal','days','adaptive'].includes(k))))return false;
+ if(x.profile!==undefined&&(!record(x.profile)||!['beginner','experienced'].includes(x.profile.level)||!['muscle','strength','general'].includes(x.profile.goal)||(!Number.isInteger(x.profile.days)||x.profile.days<1||x.profile.days>7)||typeof x.profile.adaptive!=='boolean'||(x.profile.weekdays!==undefined&&(!Array.isArray(x.profile.weekdays)||x.profile.weekdays.length!==x.profile.days||new Set(x.profile.weekdays).size!==x.profile.days||!x.profile.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<7)))||Object.keys(x.profile).some(k=>!['level','goal','days','adaptive','weekdays'].includes(k))))return false;
  if(x.preferences!==undefined&&(!record(x.preferences)||!['ru','en'].includes(x.preferences.lang)||!['compact','normal','large'].includes(x.preferences.size)||!['sound','vibration','both','silent'].includes(x.preferences.restAlert)||Object.keys(x.preferences).some(k=>!['lang','size','restAlert'].includes(k))))return false;
  return Object.entries(x.sessions).every(([id,s])=>{
   if(!record(s)||!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||!Number.isInteger(s.day)||s.day<0||s.day>6||id!==s.date+'_'+s.day||!Array.isArray(s.exercises)||s.exercises.length>100)return false;
@@ -165,3 +165,4 @@ export default {async fetch(req,env){
  let update;try{update=await req.json();}catch{return new Response('Invalid JSON',{status:400});}
  try{await handle(env,update);return new Response('OK');}catch{return new Response('Retry',{status:502});}
 }};
+
