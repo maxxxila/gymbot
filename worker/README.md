@@ -99,3 +99,12 @@ workouts and sets across all accounts. It answers only to the admin: the IDs in
 the optional `ADMIN_IDS` variable (comma separated), otherwise the verified
 Telegram username `maxxxila`. Anyone else gets the default reply. App activity
 counts start when this version is deployed.
+
+## Social in 0.6.0
+
+Apply the `social_profiles`, `friends`, `coach_links` and `invites` tables from
+`worker/schema.sql`. Routes (all require signed initData): `GET /api/social`,
+`PUT /api/social/profile` (ring id + badge count), `POST/GET /api/social/invite`,
+`POST /api/social/accept`, `DELETE /api/social/friend?id=`,
+`DELETE /api/social/coach?id=` and `GET /api/social/trainee?id=` (coach only,
+after the trainee accepted). Friends receive summaries, never sets or weights.

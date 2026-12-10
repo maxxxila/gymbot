@@ -70,7 +70,7 @@ const server=http.createServer(async(req,res)=>{
  await page.locator('[data-feature="feedback-close"]').click();
  assert.equal(await page.locator('.session-card').count(),1);await page.locator('.session-card summary').click();
  assert.ok((await page.locator('.history-exercise').innerText()).includes('62,5'));
- await page.locator('nav [data-tab="progress"]').click();assert.ok(await page.locator('.chart').count()>0);assert.ok(await page.locator('.badge.got').count()>=1);assert.ok(await page.locator('.badge:not(.got)').count()>=1);
+ await page.locator('nav [data-tab="progress"]').click();assert.ok(await page.locator('.chart').count()>0);await page.locator('.achievements-link').click();assert.ok(await page.locator('.badge.got').count()>=1);assert.ok(await page.locator('.badge:not(.got)').count()>=1);assert.ok(await page.locator('.ring-option').count()>=10);assert.equal(await page.locator('.ring-option:disabled').count(),await page.locator('.ring-option').count()-2);await page.locator('[data-ring=none]').click();assert.equal(await page.evaluate(()=>localStorage.getItem('maxrep-ring')),'none');assert.ok(await page.locator('#me-avatar .ring-none').count()===1);await page.locator('nav [data-tab="progress"]').click();
  await page.locator('nav [data-tab="settings"]').click();
  const downloadPromise=page.waitForEvent('download');await page.locator('[data-action="export"]').click();const download=await downloadPromise;
  const backup=JSON.parse(await fs.readFile(await download.path(),'utf8'));assert.equal(backup.plan[0][1][0][1],65.5);

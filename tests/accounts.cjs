@@ -76,6 +76,29 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  const hook=(from,text)=>worker.fetch(new Request('https://maxrep.test/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'hook','Content-Type':'application/json'},body:JSON.stringify({message:{chat:{id:from.id,type:'private'},from,text}})}),hookEnv);
  assert.equal((await hook({id:222,username:'other'},'/stats')).status,200);assert.ok(!sent.at(-1).text.includes('статистика'));
  assert.equal((await hook({id:111,username:'maxxxila'},'/stats')).status,200);assert.match(sent.at(-1).text,/Приложение.*всего 3/);assert.match(sent.at(-1).text,/Бот: всего 2/);
- console.log('PASS: real SQLite, signed Telegram identities, tampering/expiry/origin rejection, two-user isolation, revision conflicts, retained backups, optional BYOK coach and private context, admin-only usage stats.');
+ // Social: friends by invite, summaries only; coach sees workouts only after the trainee accepts.
+ const inv=await (await call('/api/social/invite',111,'POST',{kind:'friend'})).json();assert.match(inv.code,/^[a-z0-9]{9}$/);
+ assert.equal((await (await call('/api/social/invite',111,'POST',{kind:'friend'})).json()).code,inv.code);
+ const peek=await (await call('/api/social/invite?code='+inv.code,222)).json();assert.equal(peek.kind,'friend');assert.equal(peek.user.name,'User 111');
+ assert.equal((await call('/api/social/accept',111,'POST',{code:inv.code})).status,400);
+ assert.equal((await call('/api/social/accept',222,'POST',{code:'nosuchcode'})).status,404);
+ assert.equal((await call('/api/social/accept',222,'POST',{code:inv.code})).status,200);
+ let social=await (await call('/api/social',111)).json();assert.equal(social.friends.length,1);assert.equal(social.friends[0].id,'222');assert.equal(social.friends[0].days,1);assert.equal(social.friends[0].workouts,1);assert.ok(!('sessions' in social.friends[0]));
+ assert.equal((await (await call('/api/social',222)).json()).friends[0].id,'111');
+ assert.equal((await call('/api/social/profile',111,'PUT',{ring:'gold',badges:7})).status,200);
+ assert.equal((await call('/api/social/profile',111,'PUT',{ring:'<script>',badges:7})).status,400);
+ assert.equal((await (await call('/api/social',222)).json()).friends[0].ring,'gold');
+ assert.equal((await call('/api/social/trainee?id=222',111)).status,403);
+ const coachInv=await (await call('/api/social/invite',111,'POST',{kind:'coach'})).json();assert.notEqual(coachInv.code,inv.code);
+ assert.equal((await call('/api/social/accept',333,'POST',{code:coachInv.code})).status,200);
+ social=await (await call('/api/social',111)).json();assert.equal(social.trainees.length,1);assert.equal(social.trainees[0].id,'333');
+ assert.equal((await (await call('/api/social',333)).json()).coaches[0].id,'111');
+ const view=await (await call('/api/social/trainee?id=333',111)).json();assert.equal(view.sessions[0].exercises[0].name,'Private schedule');
+ assert.equal((await call('/api/social/trainee?id=111',333)).status,403);
+ assert.equal((await call('/api/social/coach?id=111',333,'DELETE')).status,200);
+ assert.equal((await call('/api/social/trainee?id=333',111)).status,403);
+ assert.equal((await call('/api/social/friend?id=111',222,'DELETE')).status,200);
+ assert.equal((await (await call('/api/social',111)).json()).friends.length,0);
+ console.log('PASS: real SQLite, signed Telegram identities, tampering/expiry/origin rejection, two-user isolation, revision conflicts, retained backups, optional BYOK coach and private context, admin-only usage stats, friends/coach invites and access checks.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{try{fs.unlinkSync(dbFile);}catch{}});
 

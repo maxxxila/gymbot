@@ -49,3 +49,29 @@ input,select{min-height:42px;padding:9px 11px}.set input{min-height:40px}.set bu
 .badge.got{opacity:1;filter:none;border-color:#c2a2fa66;background:linear-gradient(180deg,#c2a2fa1c,var(--field))}
 .badge-emoji{font-size:1.5rem;line-height:1.2}.badge b{font-size:.75rem;line-height:1.25;overflow-wrap:anywhere}.badge small{font-size:.66rem;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));width:calc(100% - 32px);max-width:580px;z-index:20;background:#30203f;border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:.875rem;box-shadow:0 8px 30px #0007}
+
+/* 0.6.0 profile, avatar rings, friends and coach mode */
+.avatar-button{padding:0;border:0;background:transparent;border-radius:50%;margin-left:4px}.app-header{justify-content:flex-start}.app-header .brand{margin-right:auto}
+.avatar{--size:34px;--ring:#c2a2fa;width:var(--size);height:var(--size);border-radius:50%;padding:max(2px,calc(var(--size)*.075));background:var(--ring);display:inline-grid;place-items:center;flex-shrink:0;box-sizing:border-box}
+.avatar>img,.avatar>span{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#2a2136;box-shadow:0 0 0 max(1.5px,calc(var(--size)*.035)) var(--bg);display:grid;place-items:center;font-weight:750;color:var(--accent);font-size:calc(var(--size)*.42);line-height:1}
+.ring-none{--ring:transparent}.ring-violet{--ring:#c2a2fa}.ring-ice{--ring:linear-gradient(135deg,#e6f8ff,#7cc4ff 50%,#3d7bff)}
+.ring-gold{--ring:conic-gradient(#f9d976,#b8862b,#fff3b8,#b8862b,#f9d976)}.ring-fire{--ring:conic-gradient(#ff3d00,#ffb300,#ff2d55,#ff7a00,#ff3d00)}
+.ring-iron{--ring:linear-gradient(135deg,#d3d9de,#5a636b 45%,#aab3bb)}.ring-emerald{--ring:linear-gradient(135deg,#7dffc4,#0f8a5f)}
+.ring-royal{--ring:conic-gradient(#7b2ff7,#f107a3,#ffd36e,#7b2ff7)}.ring-neon{--ring:conic-gradient(#00f0ff,#ff00e6,#00f0ff);box-shadow:0 0 12px #00f0ff88,0 0 18px #ff00e655}
+.ring-obsidian{--ring:conic-gradient(#000,#5b3b8c,#000,#c2a2fa,#000)}.ring-sunset{--ring:linear-gradient(135deg,#ffd36e,#ff6a88 55%,#8e44ff)}
+.ring-toxic{--ring:linear-gradient(135deg,#d4ff00,#00ff95);box-shadow:0 0 12px #9dff0066}.ring-titan{--ring:linear-gradient(135deg,#fff,#8d8d8d 30%,#f2f2f2 55%,#555 80%,#ddd)}
+.ring-rainbow{--ring:conic-gradient(#ff004c,#ff9a00,#ffe600,#2bff00,#00e5ff,#3d5bff,#c800ff,#ff004c)}
+.profile-head{display:flex;align-items:center;gap:16px;margin:6px 0 18px}.profile-head h1{margin:0 0 4px;font-size:1.5rem}.profile-head p{margin:0;font-size:.85rem}
+.ring-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.ring-option{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 4px;border-radius:12px;min-width:0}.ring-option b{font-size:.75rem}.ring-option small{font-size:.64rem;color:var(--muted);line-height:1.2;overflow-wrap:anywhere}
+.ring-option.selected{border-color:var(--accent);background:#c2a2fa14}.ring-option:disabled{opacity:.45}
+.section-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}.section-row small{color:var(--muted)}
+.social-card h3{font-size:.85rem;color:var(--muted);font-weight:600;margin:16px 0 8px}
+.person{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.person-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.person-info b{overflow-wrap:anywhere}.person-info small{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
+button.icon-only{font-size:1.3rem;line-height:1;padding:6px 10px}
+.social-card>.wide,.social-card .trainee>.wide{margin-top:12px}.invite-link{display:flex;gap:8px;margin-top:10px}.invite-link input{flex:1;font-size:.8rem}
+.trainee{padding-bottom:12px}.trainee-session{padding:10px 12px;margin-top:8px;border-radius:10px;background:var(--field)}.trainee-session small{display:block;color:var(--muted);font-size:.72rem}
+.trainee-session b{display:block;margin:2px 0 4px;font-size:.9rem}.trainee-ex{font-size:.78rem;color:#d8cde4;overflow-wrap:anywhere}
+.invite-card{text-align:center;border-color:var(--accent)}.invite-card h2{margin:12px 0 6px;font-size:1.1rem}.invite-card p{color:var(--muted);font-size:.85rem}.row-actions{display:flex;gap:8px;justify-content:center}
+.achievements-link{width:100%;display:flex;align-items:center;gap:10px;text-align:left}.achievements-link b{flex:1}.achievements-link small{color:var(--muted)}

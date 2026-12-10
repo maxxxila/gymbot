@@ -1,13 +1,13 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.5.3.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.6.0.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
 
 The frontend is static HTML/CSS/JavaScript, published from `main` by GitHub Pages.
 The Cloudflare frontend at https://maxxxilagymbot.tutov-bim.workers.dev also builds
-from this repository. Root `wrangler.jsonc` publishes only the eight allowlisted
+from this repository. Root `wrangler.jsonc` publishes only the nine allowlisted
 browser assets assembled by `scripts/build-static.cjs`. The Telegram/API Worker
 has its own config in `worker/wrangler.jsonc` and a separate Cloudflare account.
 `index.html` loads `program.js` (default program, translations and aliases),
@@ -56,6 +56,18 @@ header shows a dumbbell counter of calendar days with at least one logged set.
 Weight fields accept `12.5` and `12,5` (iOS Russian decimal keyboard). The
 default interface scale is one step smaller, and the viewport disables iOS
 focus zoom.
+
+## Profile, friends and coach mode (0.6.0)
+
+`social.js` adds a profile page (header avatar): avatar rings unlocked by
+achievements, the full achievement grid (36 badges), friends and coach mode.
+Invite links are `https://t.me/maxxxila_gymbot/mxgm?startapp=f_<code>` (friend)
+or `c_<code>` (coach); the Mini App reads `start_param` and asks the user to
+accept. Friends see only a summary: training days, workout count, this week's
+count and the latest workout title. A coach sees completed sets of the last
+20 workouts only after the trainee accepts; either side can remove the link.
+The selected ring is stored locally and in the Worker's `social_profiles`
+table, never in the synced workout state. Requires Worker 0.6.0.
 
 ## Training and optional GPT
 

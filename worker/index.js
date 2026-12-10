@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.5.4';
+const VERSION='0.6.0';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}
@@ -133,10 +133,85 @@ async function verifyUser(initData,token,now=Date.now()){
  const key=await crypto.subtle.importKey('raw',secret,{name:'HMAC',hash:'SHA-256'},false,['verify']);
  if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(hash.match(/../g),h=>parseInt(h,16)),encoder.encode(check)))throw Error('unauthorized');
  const user=JSON.parse(params.get('user')||'null');if(!record(user)||!Number.isSafeInteger(user.id)||user.id<=0)throw Error('unauthorized');
- return {id:String(user.id),name:typeof user.first_name==='string'?user.first_name.slice(0,100):'',legacyOwner:typeof user.username==='string'&&user.username.toLowerCase()==='maxxxila'};
+ return {id:String(user.id),name:typeof user.first_name==='string'?user.first_name.slice(0,100):'',photo:typeof user.photo_url==='string'&&/^https:\/\/[^\s"'<>]{1,500}$/.test(user.photo_url)?user.photo_url:'',legacyOwner:typeof user.username==='string'&&user.username.toLowerCase()==='maxxxila'};
 }
-function jsonReply(req,value,status=200){const origin=req.headers.get('Origin');return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':APP_ORIGINS.has(origin)?origin:APP_ORIGIN,'Vary':'Origin','Access-Control-Allow-Methods':'GET, PUT, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type'}});}
+function jsonReply(req,value,status=200){const origin=req.headers.get('Origin');return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':APP_ORIGINS.has(origin)?origin:APP_ORIGIN,'Vary':'Origin','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type'}});}
 async function bodyJSON(req){const raw=await req.text();if(encoder.encode(raw).byteLength>1000000)throw Error('size');return JSON.parse(raw);}
+// ---- Social (0.6.0): public card, friends, coach links. Only summaries are shared
+// with friends; full workouts are shared only with a coach the trainee accepted.
+const RINGS=['none','violet','ice','gold','emerald','fire','iron','royal','neon','titan','rainbow','sunset','toxic','obsidian'];
+function trainingSummary(stateText,now=new Date()){
+ let st;try{st=JSON.parse(stateText||'null');}catch{st=null;}
+ const done=Object.values(st?.sessions||{}).filter(x=>(x.exercises||[]).some(e=>(e.sets||[]).some(v=>v.done))).sort((a,b)=>a.date.localeCompare(b.date));
+ const monday=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-((now.getUTCDay()+6)%7))).toISOString().slice(0,10);
+ const last=done.at(-1),plan=st?.plan;
+ return {days:new Set(done.map(x=>x.date)).size,workouts:done.length,week:new Set(done.filter(x=>x.date>=monday).map(x=>x.date)).size,
+  last:last?{date:last.date,title:String(last.title||plan?.[last.day]?.[0]||'').slice(0,200)}:null};
+}
+async function card(env,id){
+ const p=await env.DB.prepare('SELECT user_id,name,photo_url,ring,badges FROM social_profiles WHERE user_id=?').bind(id).first();
+ const a=await env.DB.prepare('SELECT state FROM accounts WHERE user_id=?').bind(id).first();
+ return {id,name:p?.name||'',photo:p?.photo_url||'',ring:p?.ring||'violet',badges:p?.badges||0,...trainingSummary(a?.state)};
+}
+function inviteCode(){const b=crypto.getRandomValues(new Uint8Array(9));return [...b].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');}
+async function socialAPI(req,env,user,path,url){
+ const now=new Date().toISOString(),q=(sql,...a)=>env.DB.prepare(sql).bind(...a);
+ await q('INSERT INTO social_profiles (user_id,name,photo_url,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,photo_url=excluded.photo_url,updated_at=excluded.updated_at',user.id,user.name,user.photo,now).run();
+ if(path==='/api/social'&&req.method==='GET'){
+  const ids=async(sql)=>((await q(sql,user.id).all()).results||[]).map(r=>r.id);
+  const friends=await Promise.all((await ids('SELECT friend_id AS id FROM friends WHERE user_id=? ORDER BY created_at')).map(id=>card(env,id)));
+  const trainees=await Promise.all((await ids('SELECT trainee_id AS id FROM coach_links WHERE coach_id=? ORDER BY created_at')).map(id=>card(env,id)));
+  const coaches=(await Promise.all((await ids('SELECT coach_id AS id FROM coach_links WHERE trainee_id=? ORDER BY created_at')).map(id=>card(env,id)))).map(({id,name,photo,ring})=>({id,name,photo,ring}));
+  return jsonReply(req,{me:await card(env,user.id),friends,trainees,coaches});
+ }
+ if(path==='/api/social/profile'&&req.method==='PUT'){
+  let body;try{body=await bodyJSON(req);}catch{return jsonReply(req,{error:'invalid_body'},400);}
+  if(!RINGS.includes(body.ring)||!Number.isInteger(body.badges)||body.badges<0||body.badges>500)return jsonReply(req,{error:'invalid_profile'},400);
+  await q('UPDATE social_profiles SET ring=?,badges=? WHERE user_id=?',body.ring,body.badges,user.id).run();
+  return jsonReply(req,{ok:true});
+ }
+ if(path==='/api/social/invite'&&req.method==='POST'){
+  let body;try{body=await bodyJSON(req);}catch{return jsonReply(req,{error:'invalid_body'},400);}
+  if(!['friend','coach'].includes(body.kind))return jsonReply(req,{error:'invalid_kind'},400);
+  const old=await q('SELECT code FROM invites WHERE user_id=? AND kind=?',user.id,body.kind).first();
+  if(old)return jsonReply(req,{code:old.code});
+  const code=inviteCode();await q('INSERT INTO invites (code,user_id,kind,created_at) VALUES (?,?,?,?)',code,user.id,body.kind,now).run();
+  return jsonReply(req,{code});
+ }
+ if(path==='/api/social/invite'&&req.method==='GET'){
+  const code=url.searchParams.get('code')||'';if(!/^[a-z0-9]{6,20}$/.test(code))return jsonReply(req,{error:'not_found'},404);
+  const inv=await q('SELECT user_id,kind FROM invites WHERE code=?',code).first();if(!inv)return jsonReply(req,{error:'not_found'},404);
+  const c=await card(env,inv.user_id);
+  return jsonReply(req,{kind:inv.kind,self:inv.user_id===user.id,user:{id:c.id,name:c.name,photo:c.photo,ring:c.ring}});
+ }
+ if(path==='/api/social/accept'&&req.method==='POST'){
+  let body;try{body=await bodyJSON(req);}catch{return jsonReply(req,{error:'invalid_body'},400);}
+  if(!/^[a-z0-9]{6,20}$/.test(body.code||''))return jsonReply(req,{error:'not_found'},404);
+  const inv=await q('SELECT user_id,kind FROM invites WHERE code=?',body.code).first();if(!inv)return jsonReply(req,{error:'not_found'},404);
+  if(inv.user_id===user.id)return jsonReply(req,{error:'self'},400);
+  if(inv.kind==='friend')await env.DB.batch([q('INSERT OR IGNORE INTO friends (user_id,friend_id,created_at) VALUES (?,?,?)',user.id,inv.user_id,now),q('INSERT OR IGNORE INTO friends (user_id,friend_id,created_at) VALUES (?,?,?)',inv.user_id,user.id,now)]);
+  else await q('INSERT OR IGNORE INTO coach_links (coach_id,trainee_id,created_at) VALUES (?,?,?)',inv.user_id,user.id,now).run();
+  return jsonReply(req,{kind:inv.kind});
+ }
+ const other=url.searchParams.get('id')||'';
+ if(!/^[1-9][0-9]{0,19}$/.test(other))return jsonReply(req,{error:'not_found'},404);
+ if(path==='/api/social/friend'&&req.method==='DELETE'){
+  await env.DB.batch([q('DELETE FROM friends WHERE user_id=? AND friend_id=?',user.id,other),q('DELETE FROM friends WHERE user_id=? AND friend_id=?',other,user.id)]);
+  return jsonReply(req,{ok:true});
+ }
+ if(path==='/api/social/coach'&&req.method==='DELETE'){
+  // Either side may end the link: a trainee removes a coach, or a coach removes a trainee.
+  await env.DB.batch([q('DELETE FROM coach_links WHERE coach_id=? AND trainee_id=?',other,user.id),q('DELETE FROM coach_links WHERE coach_id=? AND trainee_id=?',user.id,other)]);
+  return jsonReply(req,{ok:true});
+ }
+ if(path==='/api/social/trainee'&&req.method==='GET'){
+  if(!await q('SELECT 1 AS ok FROM coach_links WHERE coach_id=? AND trainee_id=?',user.id,other).first())return jsonReply(req,{error:'forbidden'},403);
+  const a=await q('SELECT state FROM accounts WHERE user_id=?',other).first();let st={sessions:{}};try{st=JSON.parse(a?.state||'{"sessions":{}}');}catch{}
+  const sessions=Object.values(st.sessions||{}).map(x=>({date:x.date,title:x.title||st.plan?.[x.day]?.[0]||'',feedback:x.feedback?{minutes:x.feedback.minutes,difficulty:x.feedback.difficulty}:undefined,exercises:(x.exercises||[]).map(e=>({name:e.name,sets:(e.sets||[]).filter(v=>v.done).map(v=>({w:v.w,r:v.r}))})).filter(e=>e.sets.length)})).filter(x=>x.exercises.length).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
+  return jsonReply(req,{trainee:await card(env,other),sessions});
+ }
+ return jsonReply(req,{error:'not_found'},404);
+}
 async function accountAPI(req,env){
  const path=new URL(req.url).pathname;
  if(req.headers.get('Origin')&&!APP_ORIGINS.has(req.headers.get('Origin')))return jsonReply(req,{error:'origin'},403);
@@ -166,6 +241,7 @@ async function accountAPI(req,env){
    if(!result.meta.changes){const row=await env.DB.prepare('SELECT state,revision FROM accounts WHERE user_id=?').bind(user.id).first();return jsonReply(req,{error:'conflict',state:row?JSON.parse(row.state):null,revision:row?.revision||0},409);}
    return jsonReply(req,{revision:body.revision+1});
   }
+  if(path==='/api/social'||path.startsWith('/api/social/'))return await socialAPI(req,env,user,path,new URL(req.url));
   if(path==='/api/backups'&&req.method==='GET'){
    const rows=await env.DB.prepare('SELECT revision,state,created_at FROM account_backups WHERE user_id=? ORDER BY revision DESC LIMIT 10').bind(user.id).all();
    return jsonReply(req,{backups:rows.results.map(r=>({...r,state:JSON.parse(r.state)}))});
@@ -189,7 +265,7 @@ async function accountAPI(req,env){
   return jsonReply(req,{error:'not_found'},404);
  }catch{return jsonReply(req,{error:'unavailable'},503);}
 }
-export {verifyUser,validState,usageStats,isAdmin};
+export {verifyUser,validState,usageStats,isAdmin,trainingSummary,RINGS};
 export default {async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname.startsWith('/api/'))return accountAPI(req,env);

@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.5.3';
+const VERSION = '0.6.0';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;
@@ -43,7 +43,7 @@ try {
 try { const p=JSON.parse(localStorage.getItem(PREFS_KEY)); if (p && ['ru','en'].includes(p.lang) && ['compact','normal','large'].includes(p.size)) prefs=p; } catch {}
 let plan = clone(data.plan || (rawBackup?defaultPlan:starterPlan));
 let day = (new Date().getDay()+6)%7;
-let tab = ['history','progress','settings'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'work';
+let tab = ['history','progress','settings','profile'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'work';
 let workoutOpen = false;
 let quickPending = null;
 let quickUndo = null;
@@ -112,12 +112,15 @@ function longestWeekStreak(dates) {
 // Achievements are derived from the saved history, so everything already earned
 // is granted retroactively and nothing extra needs to be stored or synced.
 function achievementStats() {
-  const ss=completed(),goal=Math.max(1,plan.filter(d=>d[1].length).length),perWeek={},best={};let records=0;
+  const ss=completed(),goal=Math.max(1,plan.filter(d=>d[1].length).length),perWeek={},best={},names=new Set();let records=0,heavy=0,bigSession=0,weekend=0,early=0,late=0,feedback=0;
   for (const s of ss) {
     perWeek[weekStart(s.date)]=(perWeek[weekStart(s.date)]||new Set()).add(s.date);
-    for (const e of s.exercises) { if (timed(e.name)) continue; const done=e.sets.filter(x=>x.done).map(x=>Number(x.w)).filter(Number.isFinite); if (!done.length) continue; const top=Math.max(...done); if (best[e.name]!==undefined && top>best[e.name]) records++; best[e.name]=Math.max(best[e.name]??0,top); }
+    bigSession=Math.max(bigSession,completedSets(s).length);if([0,6].includes(new Date(s.date+'T12:00:00').getDay()))weekend++;if(s.feedback)feedback++;
+    const started=s.startedAt?new Date(s.startedAt):null;if(started&&!Number.isNaN(started.getTime())){if(started.getHours()<9)early++;if(started.getHours()>=21)late++;}
+    for (const e of s.exercises) if (e.sets.some(x=>x.done)) names.add(norm(e.name));
+    for (const e of s.exercises) { if (timed(e.name)) continue; const done=e.sets.filter(x=>x.done).map(x=>Number(x.w)).filter(Number.isFinite); if (!done.length) continue; const top=Math.max(...done); if (best[e.name]!==undefined && top>best[e.name]) records++; best[e.name]=Math.max(best[e.name]??0,top); heavy=Math.max(heavy,top); }
   }
-  return {workouts:ss.length,days:trainingDays(),sets:ss.reduce((n,s)=>n+completedSets(s).length,0),tons:ss.reduce((n,s)=>n+volume(s),0)/1000,streak:longestWeekStreak(ss.map(s=>s.date)),fullWeeks:Object.values(perWeek).filter(d=>d.size>=goal).length,records};
+  return {workouts:ss.length,days:trainingDays(),sets:ss.reduce((n,s)=>n+completedSets(s).length,0),tons:ss.reduce((n,s)=>n+volume(s),0)/1000,streak:longestWeekStreak(ss.map(s=>s.date)),fullWeeks:Object.values(perWeek).filter(d=>d.size>=goal).length,records,heavy,exercises:names.size,bigSession,weekend,early,late,feedback};
 }
 const achievementList = () => [
   ['first','workouts',1,'🏁',phrase('Первый шаг','First step'),phrase('Первая тренировка','First workout')],
@@ -133,7 +136,29 @@ const achievementList = () => [
   ['sets100','sets',100,'✅',phrase('Сто подходов','100 sets'),phrase('100 записанных подходов','100 logged sets')],
   ['sets1000','sets',1000,'🏆',phrase('Тысяча подходов','1000 sets'),phrase('1000 записанных подходов','1000 logged sets')],
   ['t10','tons',10,'🏋️',phrase('10 тонн','10 tonnes'),phrase('Суммарный объём 10 т','10 t total volume')],
-  ['t100','tons',100,'🦾',phrase('100 тонн','100 tonnes'),phrase('Суммарный объём 100 т','100 t total volume')]
+  ['t100','tons',100,'🦾',phrase('100 тонн','100 tonnes'),phrase('Суммарный объём 100 т','100 t total volume')],
+  ['w200','workouts',200,'💎',phrase('Двести','Two hundred'),phrase('200 тренировок','200 workouts')],
+  ['d30','days',30,'🏋️',phrase('30 гантелек','30 dumbbells'),phrase('30 дней с тренировками','30 training days')],
+  ['d100','days',100,'🥇',phrase('100 гантелек','100 dumbbells'),phrase('100 дней с тренировками','100 training days')],
+  ['d365','days',365,'🌍',phrase('Год в зале','A year of training'),phrase('365 дней с тренировками','365 training days')],
+  ['week4','fullWeeks',4,'📆',phrase('Месяц по плану','Month on plan'),phrase('4 недели, выполненные по программе','4 weeks completed on plan')],
+  ['s26','streak',26,'🧱',phrase('Полгода без пропусков','Half a year unbroken'),phrase('26 недель подряд','26 weeks in a row')],
+  ['s52','streak',52,'🗿',phrase('Год без пропусков','A year unbroken'),phrase('52 недели подряд','52 weeks in a row')],
+  ['pr25','records',25,'🌋',phrase('Неудержимый','Unstoppable'),phrase('25 личных рекордов','25 personal records')],
+  ['pr50','records',50,'☄️',phrase('Ломаю потолки','Ceiling breaker'),phrase('50 личных рекордов','50 personal records')],
+  ['sets5000','sets',5000,'🌌',phrase('Пять тысяч','Five thousand'),phrase('5000 записанных подходов','5000 logged sets')],
+  ['t500','tons',500,'🚛',phrase('500 тонн','500 tonnes'),phrase('Суммарный объём 500 т','500 t total volume')],
+  ['t1000','tons',1000,'🌠',phrase('Атлант','Atlas'),phrase('Суммарный объём 1000 т','1000 t total volume')],
+  ['h50','heavy',50,'🪨',phrase('Полсотни','Fifty'),phrase('Подход с весом от 50 кг','A set with 50 kg or more')],
+  ['h100','heavy',100,'🐻',phrase('Сотка на снаряде','Triple digits'),phrase('Подход с весом от 100 кг','A set with 100 kg or more')],
+  ['h150','heavy',150,'🦍',phrase('Тяжеловес','Heavyweight'),phrase('Подход с весом от 150 кг','A set with 150 kg or more')],
+  ['ex10','exercises',10,'🧭',phrase('Разносторонний','Versatile'),phrase('10 разных упражнений','10 different exercises')],
+  ['ex25','exercises',25,'🗺️',phrase('Энциклопедист','Encyclopedist'),phrase('25 разных упражнений','25 different exercises')],
+  ['big30','bigSession',30,'🏃',phrase('Марафон','Marathon'),phrase('30 подходов за одну тренировку','30 sets in one workout')],
+  ['weekend10','weekend',10,'🎉',phrase('Выходной воин','Weekend warrior'),phrase('10 тренировок в выходные','10 weekend workouts')],
+  ['early10','early',10,'🌅',phrase('Ранняя пташка','Early bird'),phrase('10 тренировок до 9 утра','10 workouts before 9 am')],
+  ['late10','late',10,'🌙',phrase('Ночная смена','Night shift'),phrase('10 тренировок после 21:00','10 workouts after 9 pm')],
+  ['fb10','feedback',10,'📝',phrase('Рефлексия','Reflection'),phrase('10 оценённых тренировок','10 rated workouts')]
 ];
 function achievements() { const st=achievementStats(); return achievementList().map(([id,key,need,emoji,title,text])=>({id,emoji,title,text,need,have:st[key],got:st[key]>=need})); }
 function achievementsHTML() {
@@ -145,6 +170,7 @@ function toast(message) {
   try { let el=document.querySelector('#toast'); if (!el) { el=document.createElement('div'); el.id='toast'; el.setAttribute('role','status'); document.body.append(el); }
     el.textContent=message; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{el.hidden=true;},5000); haptic('medium'); } catch {}
 }
+function achievementsLinkHTML() { const list=achievements(),got=list.filter(a=>a.got); return '<button class="panel achievements-link" data-tab="profile"><span>'+(got.slice(-3).map(a=>a.emoji).join(' ')||'🏅')+'</span><b>'+phrase('Достижения','Achievements')+'</b><small>'+got.length+' / '+list.length+'</small>'+icon('arrow')+'</button>'; }
 function announceAchievements() {
   if (storageBlocked||conflict) return;
   const key='maxrep-achievements'+accountSuffix,got=achievements().filter(a=>a.got);let seen=null;
@@ -152,7 +178,7 @@ function announceAchievements() {
   const fresh=got.filter(a=>!Array.isArray(seen)||!seen.includes(a.id));
   try { localStorage.setItem(key,JSON.stringify(got.map(a=>a.id))); } catch { return; }
   if (!fresh.length) return;
-  toast(!Array.isArray(seen)&&fresh.length>1?phrase('Достижения за прошлые тренировки: ','Achievements from past workouts: ')+fresh.length+'. '+phrase('Смотри в «Прогрессе».','See Progress.'):phrase('Новое достижение: ','New achievement: ')+fresh.map(a=>a.emoji+' '+a.title).join(', '));
+  toast(fresh.length>3?phrase('Новые достижения: ','New achievements: ')+fresh.length+' '+fresh.slice(0,3).map(a=>a.emoji).join('')+'… '+phrase('Смотри в профиле.','See your profile.'):phrase('Новое достижение: ','New achievement: ')+fresh.map(a=>a.emoji+' '+a.title).join(', '));
 }
 function haptic(type='light') { try { tg?.HapticFeedback?.impactOccurred(type); } catch {} }
 function saveRest() { try { if (rest) localStorage.setItem(TIMER_KEY,JSON.stringify(rest)); else localStorage.removeItem(TIMER_KEY); } catch {} }
@@ -204,7 +230,7 @@ function historyHTML() {
 function progressHTML() {
   const ss=completed();
   const names=[...new Set(ss.flatMap(s=>s.exercises.filter(e=>e.sets.some(x=>x.done)).map(e=>e.name)))];
-  return '<h1>'+phrase('Прогресс','Progress')+'</h1>'+metricsHTML(ss)+achievementsHTML()+(ss.length?'<section class="panel trend-card"><h2>'+phrase('Объём тренировок','Workout volume')+'</h2><small>'+phrase('Вес × повторы; планка не входит в объём','Weight × reps; plank excluded')+'</small>'+sparkHTML(ss)+'</section>'+names.map(name=>{
+  return '<h1>'+phrase('Прогресс','Progress')+'</h1>'+metricsHTML(ss)+achievementsLinkHTML()+(ss.length?'<section class="panel trend-card"><h2>'+phrase('Объём тренировок','Workout volume')+'</h2><small>'+phrase('Вес × повторы; планка не входит в объём','Weight × reps; plank excluded')+'</small>'+sparkHTML(ss)+'</section>'+names.map(name=>{
     const vals=ss.flatMap(s=>s.exercises.filter(e=>e.name===name&&e.sets.some(x=>x.done)).map(e=>({date:s.date,value:Math.max(...e.sets.filter(x=>x.done).map(x=>Number(timed(name)?x.r:x.w)))})));
     const recent=vals.slice(-16),max=Math.max(1,...recent.map(v=>v.value));
     return '<section class="panel"><h2>'+esc(displayName(name))+'</h2><p class="muted">'+phrase('Лучший результат: ','Best: ')+num(Math.max(...vals.map(v=>v.value)))+' '+(timed(name)?phrase('с','s'):phrase('кг','kg'))+'</p><div class="chart" role="img" aria-label="'+esc(displayName(name))+': '+vals.map(v=>formatDate(v.date)+' '+v.value).join(', ')+'">'+recent.map(v=>'<div class="bar" style="height:'+Math.max(3,100*v.value/max)+'%" title="'+formatDate(v.date)+': '+v.value+'"></div>').join('')+'</div><div class="chart-caption"><span>'+formatDate(recent[0].date)+'</span><span>'+formatDate(recent.at(-1).date)+'</span></div></section>';
@@ -218,7 +244,7 @@ function render() {
   document.documentElement.lang=prefs.lang;document.documentElement.dataset.size=prefs.size;document.body.dataset.page=tab;
   const days=trainingDays();document.querySelector('#header-date').innerHTML='<span>'+esc(new Date().toLocaleDateString(locale(),{day:'numeric',month:'long'}))+'</span><span class="dumbbells" title="'+phrase('Дней с тренировками','Training days')+'" aria-label="'+phrase('Дней с тренировками: ','Training days: ')+days+'">'+icon('work')+'<b>'+days+'</b></span>';
   document.querySelector('#navigation').innerHTML=['work','history','progress','settings'].map((k,i)=>'<button data-tab="'+k+'" class="'+(tab===k?'active':'')+'" '+(tab===k?'aria-current="page"':'')+'>'+icon(k)+'<span>'+phrase(['Тренировка','История','Прогресс','Настройки'][i],['Workout','History','Progress','Settings'][i])+'</span></button>').join('');
-  app.innerHTML=tab==='work'?(workoutOpen?workHTML():homeHTML()):tab==='history'?historyHTML():tab==='progress'?progressHTML():settingsHTML();
+  app.innerHTML=tab==='profile'&&typeof profileHTML==='function'?profileHTML():tab==='work'?(workoutOpen?workHTML():homeHTML()):tab==='history'?historyHTML():tab==='progress'?progressHTML():settingsHTML();
   paintRest();storageWarning();announceAchievements();
   try {if (workoutOpen&&tab==='work') tg?.BackButton?.show(); else tg?.BackButton?.hide();} catch {}
 }
