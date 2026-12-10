@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.5.2';
+const VERSION = '0.5.3';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;
@@ -99,6 +99,61 @@ const completed = () => Object.values(data.sessions).filter(s=>s.exercises.some(
 const completedSets = s => s.exercises.flatMap(e=>e.sets.filter(x=>x.done));
 const volume = s => s.exercises.filter(e=>!timed(e.name)).flatMap(e=>e.sets.filter(x=>x.done)).reduce((a,x)=>a+Number(x.w)*Number(x.r),0);
 function weekCount() { const d=new Date(); d.setDate(d.getDate()-(d.getDay()+6)%7); return new Set(completed().filter(s=>s.date>=dateKey(d)&&s.date<=today()).map(s=>s.date)).size; }
+// Weights accept both "12.5" and "12,5" (iOS Russian decimal keyboard types a comma).
+const decimal = value => { const t=String(value).trim().replace(',','.'); return /^\d+(\.\d+)?\.?$/.test(t) ? Number(t) : NaN; };
+// Dumbbell counter: every calendar day with at least one logged set.
+const trainingDays = () => new Set(completed().map(s=>s.date)).size;
+const weekStart = date => { const d=new Date(date+'T12:00:00'); d.setDate(d.getDate()-(d.getDay()+6)%7); return dateKey(d); };
+function longestWeekStreak(dates) {
+  const weeks=[...new Set(dates.map(weekStart))].sort();let best=0,run=0,prev=null;
+  for (const w of weeks) { const d=new Date(w+'T12:00:00'); d.setDate(d.getDate()-7); run=prev===dateKey(d)?run+1:1; best=Math.max(best,run); prev=w; }
+  return best;
+}
+// Achievements are derived from the saved history, so everything already earned
+// is granted retroactively and nothing extra needs to be stored or synced.
+function achievementStats() {
+  const ss=completed(),goal=Math.max(1,plan.filter(d=>d[1].length).length),perWeek={},best={};let records=0;
+  for (const s of ss) {
+    perWeek[weekStart(s.date)]=(perWeek[weekStart(s.date)]||new Set()).add(s.date);
+    for (const e of s.exercises) { if (timed(e.name)) continue; const done=e.sets.filter(x=>x.done).map(x=>Number(x.w)).filter(Number.isFinite); if (!done.length) continue; const top=Math.max(...done); if (best[e.name]!==undefined && top>best[e.name]) records++; best[e.name]=Math.max(best[e.name]??0,top); }
+  }
+  return {workouts:ss.length,days:trainingDays(),sets:ss.reduce((n,s)=>n+completedSets(s).length,0),tons:ss.reduce((n,s)=>n+volume(s),0)/1000,streak:longestWeekStreak(ss.map(s=>s.date)),fullWeeks:Object.values(perWeek).filter(d=>d.size>=goal).length,records};
+}
+const achievementList = () => [
+  ['first','workouts',1,'🏁',phrase('Первый шаг','First step'),phrase('Первая тренировка','First workout')],
+  ['w10','workouts',10,'💪',phrase('В ритме','In rhythm'),phrase('10 тренировок','10 workouts')],
+  ['w25','workouts',25,'🔥',phrase('Втянулся','Hooked'),phrase('25 тренировок','25 workouts')],
+  ['w50','workouts',50,'⚡',phrase('Железный','Iron'),phrase('50 тренировок','50 workouts')],
+  ['w100','workouts',100,'👑',phrase('Сотка','Century'),phrase('100 тренировок','100 workouts')],
+  ['week','fullWeeks',1,'📅',phrase('Неделя по плану','On-plan week'),phrase('Все тренировки недели по программе','All planned workouts in a week')],
+  ['s4','streak',4,'🗓️',phrase('Месяц без пропусков','Month unbroken'),phrase('4 недели подряд с тренировками','4 weeks in a row')],
+  ['s12','streak',12,'🛡️',phrase('Дисциплина','Discipline'),phrase('12 недель подряд','12 weeks in a row')],
+  ['pr1','records',1,'📈',phrase('Новый рекорд','New record'),phrase('Побит личный рекорд по весу','Beat a personal weight record')],
+  ['pr10','records',10,'🚀',phrase('Рекордсмен','Record breaker'),phrase('10 личных рекордов','10 personal records')],
+  ['sets100','sets',100,'✅',phrase('Сто подходов','100 sets'),phrase('100 записанных подходов','100 logged sets')],
+  ['sets1000','sets',1000,'🏆',phrase('Тысяча подходов','1000 sets'),phrase('1000 записанных подходов','1000 logged sets')],
+  ['t10','tons',10,'🏋️',phrase('10 тонн','10 tonnes'),phrase('Суммарный объём 10 т','10 t total volume')],
+  ['t100','tons',100,'🦾',phrase('100 тонн','100 tonnes'),phrase('Суммарный объём 100 т','100 t total volume')]
+];
+function achievements() { const st=achievementStats(); return achievementList().map(([id,key,need,emoji,title,text])=>({id,emoji,title,text,need,have:st[key],got:st[key]>=need})); }
+function achievementsHTML() {
+  const list=achievements(),got=list.filter(a=>a.got).length;
+  return '<section class="panel achievements"><div class="section-row"><h2>'+phrase('Достижения','Achievements')+'</h2><small>'+got+' / '+list.length+'</small></div><div class="badge-grid">'+list.map(a=>'<div class="badge '+(a.got?'got':'')+'" title="'+esc(a.text)+'"><span class="badge-emoji" aria-hidden="true">'+a.emoji+'</span><b>'+esc(a.title)+'</b><small>'+(a.got?esc(a.text):num(Math.min(a.have,a.need))+' / '+num(a.need))+'</small></div>').join('')+'</div></section>';
+}
+let toastTimer;
+function toast(message) {
+  try { let el=document.querySelector('#toast'); if (!el) { el=document.createElement('div'); el.id='toast'; el.setAttribute('role','status'); document.body.append(el); }
+    el.textContent=message; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{el.hidden=true;},5000); haptic('medium'); } catch {}
+}
+function announceAchievements() {
+  if (storageBlocked||conflict) return;
+  const key='maxrep-achievements'+accountSuffix,got=achievements().filter(a=>a.got);let seen=null;
+  try { seen=JSON.parse(localStorage.getItem(key)); } catch {}
+  const fresh=got.filter(a=>!Array.isArray(seen)||!seen.includes(a.id));
+  try { localStorage.setItem(key,JSON.stringify(got.map(a=>a.id))); } catch { return; }
+  if (!fresh.length) return;
+  toast(!Array.isArray(seen)&&fresh.length>1?phrase('Достижения за прошлые тренировки: ','Achievements from past workouts: ')+fresh.length+'. '+phrase('Смотри в «Прогрессе».','See Progress.'):phrase('Новое достижение: ','New achievement: ')+fresh.map(a=>a.emoji+' '+a.title).join(', '));
+}
 function haptic(type='light') { try { tg?.HapticFeedback?.impactOccurred(type); } catch {} }
 function saveRest() { try { if (rest) localStorage.setItem(TIMER_KEY,JSON.stringify(rest)); else localStorage.removeItem(TIMER_KEY); } catch {} }
 function stopRest() { rest=null; clearInterval(restInterval); saveRest(); paintRest(); }
@@ -135,7 +190,7 @@ function homeHTML() {
   return '<section class="dashboard-hero" aria-label="'+phrase('Прогресс недели','Weekly progress')+'"><div class="dashboard-art" aria-hidden="true"></div><div class="week-summary"><h1>'+phrase('На этой неделе','This week')+'</h1><div class="week-count"><strong>'+count+'</strong><span>/ '+goal+'</span></div><p>'+phrase('тренировок','workouts')+'</p><div class="week-progress" aria-hidden="true">'+Array.from({length:goal},(_,i)=>'<i class="'+(i<count?'filled':'')+'"></i>').join('')+'</div></div></section>' +daysHTML()+'<section class="today-card"><small>'+esc(fullDays()[day])+'</small><h2>'+esc(tr(plan[day][0]))+'</h2><p>'+s.exercises.length+' '+phrase('упр.','exercises')+' · '+done+' / '+sets.length+' '+phrase('подходов','sets')+'</p><button class="primary wide" data-action="open-workout">'+(sets.length?(done?phrase('Продолжить тренировку','Continue workout'):phrase('Начать тренировку','Start workout')):phrase('Открыть день отдыха','Open rest day'))+icon('arrow')+'</button></section>'+quickHTML()+'<div class="section-heading"><h2>'+phrase('Твои тренировки','Your training')+'</h2><button class="quiet" data-tab="progress">'+phrase('Весь прогресс','View progress')+'</button></div>'+metricsHTML(ss)+'<section class="panel trend-card"><h2>'+phrase('Объём тренировок','Workout volume')+'</h2><small>'+phrase('Последние 8 занятий · вес × повторы','Last 8 sessions · weight × reps')+'</small>'+sparkHTML(ss)+'</section>';
 }
 function exerciseHTML(e,i) {
-  return '<section class="panel exercise-card"><div class="exercise-title"><span class="exercise-index">'+String(i+1).padStart(2,'0')+'</span><h2>'+esc(displayName(e.name))+'</h2><small>'+e.sets.filter(x=>x.done).length+' / '+e.sets.length+'</small></div><div class="set-head"><span>#</span><span>'+phrase('Вес, кг','Weight, kg')+'</span><span>'+ (timed(e.name)?phrase('Секунды','Seconds'):phrase('Повторы','Reps'))+'</span><span></span></div>'+e.sets.map((x,j)=>'<div class="set '+(x.done?'done':'')+'"><span>'+(j+1)+'</span><input type="number" inputmode="decimal" min="0" max="2000" step="0.5" aria-label="'+phrase('Вес, подход ','Weight, set ')+(j+1)+'" data-i="'+i+'" data-j="'+j+'" data-field="w" value="'+esc(x.w)+'"><input type="number" inputmode="numeric" min="1" max="1000" step="1" aria-label="'+(timed(e.name)?phrase('Секунды, подход ','Seconds, set '):phrase('Повторы, подход ','Reps, set '))+(j+1)+'" data-i="'+i+'" data-j="'+j+'" data-field="r" value="'+esc(x.r)+'"><button data-done="'+i+','+j+'" aria-label="'+(x.done?phrase('Отменить подход ','Unmark set '):phrase('Выполнить подход ','Complete set '))+(j+1)+'" aria-pressed="'+x.done+'">'+icon('check')+'</button></div>').join('')+'<div class="exercise-actions"><button class="quiet" data-add-set="'+i+'">'+phrase('+ Подход','+ Set')+'</button><button class="quiet" data-edit="'+i+'">'+phrase('Изменить','Edit')+'</button></div></section>';
+  return '<section class="panel exercise-card"><div class="exercise-title"><span class="exercise-index">'+String(i+1).padStart(2,'0')+'</span><h2>'+esc(displayName(e.name))+'</h2><small>'+e.sets.filter(x=>x.done).length+' / '+e.sets.length+'</small></div><div class="set-head"><span>#</span><span>'+phrase('Вес, кг','Weight, kg')+'</span><span>'+ (timed(e.name)?phrase('Секунды','Seconds'):phrase('Повторы','Reps'))+'</span><span></span></div>'+e.sets.map((x,j)=>'<div class="set '+(x.done?'done':'')+'"><span>'+(j+1)+'</span><input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="'+phrase('Вес, подход ','Weight, set ')+(j+1)+'" data-i="'+i+'" data-j="'+j+'" data-field="w" value="'+esc(x.w)+'"><input type="number" inputmode="numeric" min="1" max="1000" step="1" aria-label="'+(timed(e.name)?phrase('Секунды, подход ','Seconds, set '):phrase('Повторы, подход ','Reps, set '))+(j+1)+'" data-i="'+i+'" data-j="'+j+'" data-field="r" value="'+esc(x.r)+'"><button data-done="'+i+','+j+'" aria-label="'+(x.done?phrase('Отменить подход ','Unmark set '):phrase('Выполнить подход ','Complete set '))+(j+1)+'" aria-pressed="'+x.done+'">'+icon('check')+'</button></div>').join('')+'<div class="exercise-actions"><button class="quiet" data-add-set="'+i+'">'+phrase('+ Подход','+ Set')+'</button><button class="quiet" data-edit="'+i+'">'+phrase('Изменить','Edit')+'</button></div></section>';
 }
 function workHTML() {
   const s=session(),sets=s.exercises.flatMap(e=>e.sets),done=sets.filter(x=>x.done).length;
@@ -149,7 +204,7 @@ function historyHTML() {
 function progressHTML() {
   const ss=completed();
   const names=[...new Set(ss.flatMap(s=>s.exercises.filter(e=>e.sets.some(x=>x.done)).map(e=>e.name)))];
-  return '<h1>'+phrase('Прогресс','Progress')+'</h1>'+metricsHTML(ss)+(ss.length?'<section class="panel trend-card"><h2>'+phrase('Объём тренировок','Workout volume')+'</h2><small>'+phrase('Вес × повторы; планка не входит в объём','Weight × reps; plank excluded')+'</small>'+sparkHTML(ss)+'</section>'+names.map(name=>{
+  return '<h1>'+phrase('Прогресс','Progress')+'</h1>'+metricsHTML(ss)+achievementsHTML()+(ss.length?'<section class="panel trend-card"><h2>'+phrase('Объём тренировок','Workout volume')+'</h2><small>'+phrase('Вес × повторы; планка не входит в объём','Weight × reps; plank excluded')+'</small>'+sparkHTML(ss)+'</section>'+names.map(name=>{
     const vals=ss.flatMap(s=>s.exercises.filter(e=>e.name===name&&e.sets.some(x=>x.done)).map(e=>({date:s.date,value:Math.max(...e.sets.filter(x=>x.done).map(x=>Number(timed(name)?x.r:x.w)))})));
     const recent=vals.slice(-16),max=Math.max(1,...recent.map(v=>v.value));
     return '<section class="panel"><h2>'+esc(displayName(name))+'</h2><p class="muted">'+phrase('Лучший результат: ','Best: ')+num(Math.max(...vals.map(v=>v.value)))+' '+(timed(name)?phrase('с','s'):phrase('кг','kg'))+'</p><div class="chart" role="img" aria-label="'+esc(displayName(name))+': '+vals.map(v=>formatDate(v.date)+' '+v.value).join(', ')+'">'+recent.map(v=>'<div class="bar" style="height:'+Math.max(3,100*v.value/max)+'%" title="'+formatDate(v.date)+': '+v.value+'"></div>').join('')+'</div><div class="chart-caption"><span>'+formatDate(recent[0].date)+'</span><span>'+formatDate(recent.at(-1).date)+'</span></div></section>';
@@ -161,10 +216,10 @@ function settingsHTML() {
 function render() {
   if (currentDate!==today()) {currentDate=today();quickPending=null;quickUndo=null;quickMessage='';quickDraft='';}
   document.documentElement.lang=prefs.lang;document.documentElement.dataset.size=prefs.size;document.body.dataset.page=tab;
-  document.querySelector('#header-date').textContent=new Date().toLocaleDateString(locale(),{day:'numeric',month:'long'});
+  const days=trainingDays();document.querySelector('#header-date').innerHTML='<span>'+esc(new Date().toLocaleDateString(locale(),{day:'numeric',month:'long'}))+'</span><span class="dumbbells" title="'+phrase('Дней с тренировками','Training days')+'" aria-label="'+phrase('Дней с тренировками: ','Training days: ')+days+'">'+icon('work')+'<b>'+days+'</b></span>';
   document.querySelector('#navigation').innerHTML=['work','history','progress','settings'].map((k,i)=>'<button data-tab="'+k+'" class="'+(tab===k?'active':'')+'" '+(tab===k?'aria-current="page"':'')+'>'+icon(k)+'<span>'+phrase(['Тренировка','История','Прогресс','Настройки'][i],['Workout','History','Progress','Settings'][i])+'</span></button>').join('');
   app.innerHTML=tab==='work'?(workoutOpen?workHTML():homeHTML()):tab==='history'?historyHTML():tab==='progress'?progressHTML():settingsHTML();
-  paintRest();storageWarning();
+  paintRest();storageWarning();announceAchievements();
   try {if (workoutOpen&&tab==='work') tg?.BackButton?.show(); else tg?.BackButton?.hide();} catch {}
 }
 function navigate(next) {tab=next;quickPending=null;quickMessage='';notice('');render();window.scrollTo({top:0});}
@@ -203,12 +258,12 @@ function quickSubmit(text) {
 function showEditor(index=-1) {
   const s=session(),ex=s.exercises[index],pending=ex?.sets.filter(x=>!x.done)||[],first=pending[0]||ex?.sets.at(-1);
   editorContext={id:sessionId(),day,index};
-  editor.innerHTML='<form id="exercise-form"><h2 id="editor-title">'+(ex?phrase('Изменить упражнение','Edit exercise'):phrase('Добавить упражнение','Add exercise'))+'</h2><label>'+phrase('Название','Name')+'<input name="name" required maxlength="160" value="'+esc(ex?.name||'')+'"></label><div class="form-grid"><label>'+phrase('Вес, кг','Weight, kg')+'<input name="weight" type="number" inputmode="decimal" min="0" max="2000" step="0.5" required value="'+(first?.w??0)+'"></label><label>'+phrase('Повторы / секунды','Reps / seconds')+'<input name="reps" type="number" inputmode="numeric" min="1" max="1000" step="1" required value="'+(first?.r??10)+'"></label><label>'+phrase('Незаписанные подходы','Unlogged sets')+'<input name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required value="'+(pending.length||3)+'"></label><label>'+phrase('Отдых, секунды','Rest, seconds')+'<input name="rest" type="number" inputmode="numeric" min="0" max="1800" step="1" required value="'+(ex?.t??90)+'"></label></div><label class="checkbox-label"><input type="checkbox" name="template"><span>'+phrase('Сохранить в программу для следующих тренировок','Save to the program for future workouts')+'</span></label><p class="storage-note">'+phrase('Выполненные подходы сохранятся. Меняются только незаписанные.','Completed sets are kept. Only unlogged sets change.')+'</p><p id="form-error" class="form-error" role="alert"></p><div class="dialog-actions">'+(ex?'<button type="button" class="danger" data-action="remove-exercise">'+phrase('Убрать','Remove')+'</button>':'')+'<button type="button" data-action="editor-close">'+phrase('Отмена','Cancel')+'</button><button class="primary" type="submit">'+phrase('Сохранить','Save')+'</button></div></form>';
+  editor.innerHTML='<form id="exercise-form"><h2 id="editor-title">'+(ex?phrase('Изменить упражнение','Edit exercise'):phrase('Добавить упражнение','Add exercise'))+'</h2><label>'+phrase('Название','Name')+'<input name="name" required maxlength="160" value="'+esc(ex?.name||'')+'"></label><div class="form-grid"><label>'+phrase('Вес, кг','Weight, kg')+'<input name="weight" type="text" inputmode="decimal" autocomplete="off" pattern="\s*[0-9]+([.,][0-9]+)?\s*" required value="'+(first?.w??0)+'"></label><label>'+phrase('Повторы / секунды','Reps / seconds')+'<input name="reps" type="number" inputmode="numeric" min="1" max="1000" step="1" required value="'+(first?.r??10)+'"></label><label>'+phrase('Незаписанные подходы','Unlogged sets')+'<input name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required value="'+(pending.length||3)+'"></label><label>'+phrase('Отдых, секунды','Rest, seconds')+'<input name="rest" type="number" inputmode="numeric" min="0" max="1800" step="1" required value="'+(ex?.t??90)+'"></label></div><label class="checkbox-label"><input type="checkbox" name="template"><span>'+phrase('Сохранить в программу для следующих тренировок','Save to the program for future workouts')+'</span></label><p class="storage-note">'+phrase('Выполненные подходы сохранятся. Меняются только незаписанные.','Completed sets are kept. Only unlogged sets change.')+'</p><p id="form-error" class="form-error" role="alert"></p><div class="dialog-actions">'+(ex?'<button type="button" class="danger" data-action="remove-exercise">'+phrase('Убрать','Remove')+'</button>':'')+'<button type="button" data-action="editor-close">'+phrase('Отмена','Cancel')+'</button><button class="primary" type="submit">'+phrase('Сохранить','Save')+'</button></div></form>';
   editor.showModal();
 }
 function submitEditor(form) {
   if (!editorContext || editorContext.id!==sessionId()) {editor.close();notice(phrase('Начался новый день. Открой упражнение заново.','A new day has started. Open the exercise again.'),true);render();return;}
-  const f=new FormData(form),name=String(f.get('name')).trim(),w=Number(f.get('weight')),r=Number(f.get('reps')),n=Number(f.get('sets')),t=Number(f.get('rest')),template=f.has('template');
+  const f=new FormData(form),name=String(f.get('name')).trim(),w=decimal(f.get('weight')),r=Number(f.get('reps')),n=Number(f.get('sets')),t=Number(f.get('rest')),template=f.has('template');
   const {id,index}=editorContext,s=session(),old=s.exercises[index];
   if (!name || s.exercises.some((e,i)=>i!==index&&norm(e.name)===norm(name))) {document.querySelector('#form-error').textContent=phrase('Укажи уникальное название упражнения.','Enter a unique exercise name.');return;}
   if (!validNumber(w,2000)||!validNumber(r,1000,true)||r<1||!validNumber(n,20,true)||n<1||!validNumber(t,1800,true)) return;
@@ -287,7 +342,7 @@ app.addEventListener('input',e=>{
   const el=e.target;if(el.id==='quick-text'){quickDraft=el.value;return;}
   if(!el.dataset.field)return;
   const i=Number(el.dataset.i),j=Number(el.dataset.j),field=el.dataset.field,x=session().exercises[i]?.sets[j];if(!x)return;
-  const value=el.value===''?'':Number(el.value),ok=field==='w'?validNumber(value,2000,false,true):validNumber(value,1000,true,true);
+  const value=el.value.trim()===''?'':field==='w'?decimal(el.value):Number(el.value),ok=field==='w'?validNumber(value,2000,false,true):validNumber(value,1000,true,true);
   if(!ok){el.setAttribute('aria-invalid','true');return;}el.removeAttribute('aria-invalid');
   const id=sessionId();
   const shouldUnmark=x.done&&(value===''||(field==='r'&&Number(value)<1));

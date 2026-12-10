@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.5.2.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.5.3.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -46,6 +46,16 @@ JSON export/import remains available for manual transfer.
 Import replaces history and templates after confirmation and validates the whole
 backup before writing. Invalid stored data is kept intact and can be downloaded.
 Concurrent windows stop saving when another window changes the data.
+
+## Achievements and training days (0.5.3)
+
+Achievements are computed from saved history, so badges already earned are
+granted retroactively and nothing extra is stored or synced. A per-account
+localStorage list only remembers which badges were already announced. The
+header shows a dumbbell counter of calendar days with at least one logged set.
+Weight fields accept `12.5` and `12,5` (iOS Russian decimal keyboard). The
+default interface scale is one step smaller, and the viewport disables iOS
+focus zoom.
 
 ## Training and optional GPT
 

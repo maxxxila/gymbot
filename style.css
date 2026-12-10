@@ -32,3 +32,20 @@ textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-b
 
 .schedule-picker{min-width:0;margin:4px 0;padding:14px 0;border:0}.schedule-picker legend{font-weight:600}.schedule-picker p{margin:8px 0}.schedule-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.schedule-days label{position:relative;display:block;margin:0;cursor:pointer}.schedule-days input{position:absolute;opacity:0;width:1px;height:1px}.schedule-days span{display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--line);border-radius:10px;font-size:.8rem}.schedule-days input:checked+span{background:var(--accent);color:#100d16;border-color:var(--accent);font-weight:700}.schedule-days input:focus-visible+span{outline:2px solid var(--text);outline-offset:3px}.instructor-note{display:flex;align-items:flex-start;gap:8px;margin:12px 0;padding:10px 12px;border:1px solid #a57c3a;border-radius:10px;color:#f4d390;background:#b67c1414;font-size:.82rem;line-height:1.5}.instructor-note>span:first-child{flex:none}
 
+
+/* 0.5.3: more compact default scale (all sizes one step smaller). */
+:root{font-size:15px}:root[data-size=compact]{font-size:13.5px}:root[data-size=large]{font-size:17px}
+input,select{min-height:42px;padding:9px 11px}.set input{min-height:40px}.set button{min-height:40px}.set{margin:6px 0}
+.panel{padding:15px;margin:12px 0}.today-card{padding:16px}.today-card p{margin-bottom:16px}.quick-card{margin:14px 0 20px}
+/* header keeps its height; the counter hangs under the date */.app-header{position:relative;z-index:2}.week-count strong{font-size:3.6rem}
+/* Date with the dumbbell (training days) counter under it. */
+#header-date{position:relative;line-height:1.2}
+#header-date .dumbbells{position:absolute;right:0;top:calc(100% + 7px);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 7px;border-radius:999px;background:#c2a2fa1f;border:1px solid #c2a2fa40;color:var(--accent);font-size:.78rem;font-variant-numeric:tabular-nums}
+#header-date .dumbbells svg{width:16px;height:16px}#header-date .dumbbells b{font-weight:650}
+/* Achievements */
+.achievements .section-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}.achievements .section-row small{color:var(--muted)}
+.badge-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.badge{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:10px 6px;border:1px solid var(--line);border-radius:12px;background:var(--field);opacity:.45;filter:grayscale(1);min-width:0}
+.badge.got{opacity:1;filter:none;border-color:#c2a2fa66;background:linear-gradient(180deg,#c2a2fa1c,var(--field))}
+.badge-emoji{font-size:1.5rem;line-height:1.2}.badge b{font-size:.75rem;line-height:1.25;overflow-wrap:anywhere}.badge small{font-size:.66rem;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));width:calc(100% - 32px);max-width:580px;z-index:20;background:#30203f;border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:.875rem;box-shadow:0 8px 30px #0007}
