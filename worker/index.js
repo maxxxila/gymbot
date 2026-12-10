@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.5.2';
+const VERSION='0.5.4';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}
@@ -25,6 +25,45 @@ function help(lang){return text(lang,
  'MAXREP — your workout log.\n\n1. Open the app and select a program day.\n2. Enter weight and reps, then mark the set complete. It saves immediately and starts the rest timer.\n3. Quick log: "bench 60 4" records one set at 60 kg for 4 reps. Choose an exercise if several presses match.\n4. Rate effort after your workout.\n\nIn Telegram, records sync to your own account and save locally while offline. Settings has JSON backups, sound/vibration and optional GPT with your own key.');}
 function support(lang){return text(lang,'Спасибо за поддержку MAXREP 💜\n\nВсе функции доступны бесплатно. Платежи пока не подключены.','Thanks for supporting MAXREP 💜\n\nAll features are free. Payments are not connected yet.');}
 async function send(env,id,message,reply_markup){try{await api(env,'sendMessage',{chat_id:id,text:message,reply_markup});}catch(e){if(e.status!==403)throw e;}}
+// Admin is the numeric Telegram ID in ADMIN_IDS (comma separated) when configured,
+// otherwise the owner's Telegram username, as for the legacy migration.
+function isAdmin(env,user){
+ if(!user||!Number.isSafeInteger(user.id))return false;
+ const ids=String(env.ADMIN_IDS||'').split(',').map(x=>x.trim()).filter(Boolean);
+ return ids.length?ids.includes(String(user.id)):typeof user.username==='string'&&user.username.toLowerCase()==='maxxxila';
+}
+// Usage tracking stores only the numeric ID and timestamps, never names or messages.
+async function touch(env,table,userId){
+ if(!env.DB||!Number.isSafeInteger(Number(userId))||Number(userId)<=0)return;
+ const now=new Date().toISOString();
+ try{await env.DB.prepare('INSERT INTO '+table+' (user_id,first_seen,last_seen,visits) VALUES (?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen,visits=visits+1').bind(String(userId),now,now).run();}catch{}
+}
+async function usageStats(env,now=Date.now()){
+ const since=days=>new Date(now-days*86400000).toISOString();
+ const count=async(sql,...args)=>(await env.DB.prepare(sql).bind(...args).first())?.n||0;
+ const result={app:{},bot:{},accounts:0,trainingDays:0,workouts:0,sets:0};
+ for(const [key,table] of [['app','app_users'],['bot','bot_users']]){
+  result[key].total=await count('SELECT COUNT(*) AS n FROM '+table);
+  for(const d of [1,7,30])result[key]['active'+d]=await count('SELECT COUNT(*) AS n FROM '+table+' WHERE last_seen>=?',since(d));
+  result[key].new7=await count('SELECT COUNT(*) AS n FROM '+table+' WHERE first_seen>=?',since(7));
+ }
+ const rows=(await env.DB.prepare('SELECT state FROM accounts').all()).results||[];
+ result.accounts=rows.length;
+ for(const row of rows){
+  let st;try{st=JSON.parse(row.state);}catch{continue;}
+  const done=Object.values(st.sessions||{}).filter(x=>(x.exercises||[]).some(e=>(e.sets||[]).some(v=>v.done)));
+  result.workouts+=done.length;result.trainingDays+=new Set(done.map(x=>x.date)).size;
+  result.sets+=done.reduce((n,x)=>n+x.exercises.reduce((m,e)=>m+(e.sets||[]).filter(v=>v.done).length,0),0);
+ }
+ return result;
+}
+function statsText(x){
+ return 'MAXREP · статистика\n\n'+
+  'Приложение (с 0.5.4): всего '+x.app.total+', за 24 ч '+x.app.active1+', за 7 дн. '+x.app.active7+', за 30 дн. '+x.app.active30+', новых за неделю '+x.app.new7+'\n'+
+  'Бот: всего '+x.bot.total+', за 7 дн. '+x.bot.active7+', за 30 дн. '+x.bot.active30+', новых за неделю '+x.bot.new7+'\n'+
+  'Аккаунтов с данными: '+x.accounts+'\n\n'+
+  '🏋️ Дней с тренировками у всех: '+x.trainingDays+'\nТренировок: '+x.workouts+'\nПодходов: '+x.sets;
+}
 async function handle(env,update){
  const callback=update.callback_query;
  if(callback){
@@ -35,6 +74,7 @@ async function handle(env,update){
   await send(env,callback.message.chat.id,callback.data==='help'?help(lang):callback.data==='donate'?support(lang):text(lang,'MAXREP\n\nВыбирай, что открыть.','MAXREP\n\nChoose where to go.'),menu(lang));return;
  }
  const message=update.message;if(message?.chat?.type!=='private'||typeof message.text!=='string')return;
+ await touch(env,'bot_users',message.from?.id);
  const lang=language(message.from),match=message.text.trim().match(/^\/([a-z]+)(?:@([a-z0-9_]+))?(?:\s|$)/i);
  if(match?.[2]&&match[2].toLowerCase()!==USERNAME)return;
  let body,markup=menu(lang);
@@ -44,6 +84,9 @@ async function handle(env,update){
   case 'history':body=text(lang,'Твои записанные тренировки — в истории приложения.','Your logged workouts are in the app history.');markup={inline_keyboard:[[appButton(text(lang,'Открыть историю','Open history'),'history')]]};break;
   case 'progress':body=text(lang,'Посмотри динамику весов и объёма тренировок.','See how your weights and training volume change.');markup={inline_keyboard:[[appButton(text(lang,'Посмотреть прогресс','View progress'),'progress')]]};break;
   case 'settings':body=text(lang,'Язык, размер интерфейса и резервные копии — в настройках приложения.','Language, interface size and backups are in app settings.');markup={inline_keyboard:[[appButton(text(lang,'Открыть настройки','Open settings'),'settings')]]};break;
+  case 'stats':
+   if(isAdmin(env,message.from)&&env.DB){try{body=statsText(await usageStats(env));}catch{body='Статистика сейчас недоступна.';}markup=undefined;break;}
+   body=text(lang,'Для записи подходов открой MAXREP. Список команд — /help.','Open MAXREP to log sets. Use /help for instructions.');break;
   case 'help':body=help(lang);break;
   case 'donate':body=support(lang);break;
   default:body=text(lang,'Для записи подходов открой MAXREP. Список команд — /help.','Open MAXREP to log sets. Use /help for instructions.');
@@ -102,6 +145,7 @@ async function accountAPI(req,env){
  if(!env.DB)return jsonReply(req,{error:'storage_unavailable'},503);
  try{
   if(path==='/api/state'&&req.method==='GET'){
+   await touch(env,'app_users',user.id);
    const row=await env.DB.prepare('SELECT state, revision FROM accounts WHERE user_id = ?').bind(user.id).first();
    return jsonReply(req,{user,state:row?JSON.parse(row.state):null,revision:row?.revision||0});
   }
@@ -145,7 +189,7 @@ async function accountAPI(req,env){
   return jsonReply(req,{error:'not_found'},404);
  }catch{return jsonReply(req,{error:'unavailable'},503);}
 }
-export {verifyUser,validState};
+export {verifyUser,validState,usageStats,isAdmin};
 export default {async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname.startsWith('/api/'))return accountAPI(req,env);

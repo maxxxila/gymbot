@@ -85,3 +85,17 @@ day. Profile validation now accepts 1–7 training days and an optional unique
 without the new field remain valid. The schema, bot credentials, webhook and
 account rows were unchanged by this update.
 
+
+## Usage statistics in 0.5.4
+
+Apply the new `app_users` and `bot_users` tables from `worker/schema.sql`
+(all statements use `IF NOT EXISTS`). Each authenticated `GET /api/state`
+updates `app_users`; each private bot message updates `bot_users`. Only the
+numeric Telegram ID, first/last timestamps and a visit counter are stored.
+
+`/stats` in the bot replies with total and 1/7/30-day active users, new users
+this week, accounts with data, and the combined training days (dumbbells),
+workouts and sets across all accounts. It answers only to the admin: the IDs in
+the optional `ADMIN_IDS` variable (comma separated), otherwise the verified
+Telegram username `maxxxila`. Anyone else gets the default reply. App activity
+counts start when this version is deployed.

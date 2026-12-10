@@ -67,6 +67,15 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  assert.equal(calls.length,1);assert.match(calls[0].payload.input,/Bob row/);assert.ok(!calls[0].payload.input.includes('Alice'));assert.equal(calls[0].payload.store,false);assert.equal(calls[0].options.headers.Authorization,'Bearer sk-test-bob-1234567890');
  assert.deepEqual(calls[0].payload.tools[0].filters.allowed_domains,['acsm.org','exerciseismedicine.org','pubmed.ncbi.nlm.nih.gov','nhs.uk','acefitness.org']);
  assert.equal((await call('/api/coach',111,'POST',{question:'No key',lang:'ru'})).status,400);assert.equal(calls.length,1);
- console.log('PASS: real SQLite, signed Telegram identities, tampering/expiry/origin rejection, two-user isolation, revision conflicts, retained backups, optional BYOK coach and private context.');
+ const stats=await module.usageStats(env);
+ assert.equal(stats.app.total,3);assert.equal(stats.app.active7,3);assert.equal(stats.accounts,3);assert.equal(stats.trainingDays,2);assert.equal(stats.workouts,2);
+ assert.equal(module.isAdmin(env,{id:111,username:'maxxxila'}),true);assert.equal(module.isAdmin(env,{id:222,username:'other'}),false);
+ assert.equal(module.isAdmin({ADMIN_IDS:'222'},{id:111,username:'maxxxila'}),false);assert.equal(module.isAdmin({ADMIN_IDS:'5, 222'},{id:222}),true);
+ const sent=[];global.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return Response.json({ok:true,result:true});};
+ const hookEnv={...env,WEBHOOK_SECRET:'hook'};
+ const hook=(from,text)=>worker.fetch(new Request('https://maxrep.test/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'hook','Content-Type':'application/json'},body:JSON.stringify({message:{chat:{id:from.id,type:'private'},from,text}})}),hookEnv);
+ assert.equal((await hook({id:222,username:'other'},'/stats')).status,200);assert.ok(!sent.at(-1).text.includes('статистика'));
+ assert.equal((await hook({id:111,username:'maxxxila'},'/stats')).status,200);assert.match(sent.at(-1).text,/Приложение.*всего 3/);assert.match(sent.at(-1).text,/Бот: всего 2/);
+ console.log('PASS: real SQLite, signed Telegram identities, tampering/expiry/origin rejection, two-user isolation, revision conflicts, retained backups, optional BYOK coach and private context, admin-only usage stats.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{try{fs.unlinkSync(dbFile);}catch{}});
 
