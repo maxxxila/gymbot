@@ -236,5 +236,15 @@ app.addEventListener('submit',async e=>{
 });
 window.addEventListener('online',()=>{if(cloudReady)saveCloud();else connectAccount();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveCloud();});
+// Home screen shortcut (Telegram Bot API 8.0+).
+let homeScreen=tg?.isVersionAtLeast?.('8.0')&&typeof tg.addToHomeScreen==='function'?'checking':'unsupported';
+function homeScreenHTML(){if(homeScreen!=='missed'&&homeScreen!=='unknown')return '';return '<section class="panel settings-card home-card"><h2>'+phrase('Иконка на телефоне','Phone shortcut')+'</h2><p class="storage-note">'+phrase('Добавь MAXREP на главный экран, чтобы открывать тренировку в одно касание, без поиска бота в Telegram.','Add MAXREP to your home screen to open a workout in one tap, without looking for the bot in Telegram.')+'</p><button class="primary" data-feature="home-screen">'+phrase('Добавить на главный экран','Add to home screen')+'</button></section>';}
+if(homeScreen==='checking'){
+ try{tg.checkHomeScreenStatus(status=>{homeScreen=status||'unknown';if(tab==='settings')render();});}catch{homeScreen='unknown';}
+ tg.onEvent?.('homeScreenAdded',()=>{homeScreen='added';haptic('medium');notice(phrase('Готово! MAXREP теперь на главном экране.','Done! MAXREP is now on your home screen.'));if(tab==='settings')render();});
+}
+const settingsBeforeHome=settingsHTML;
+settingsHTML=function(){const html=settingsBeforeHome(),i=html.indexOf('</h1>')+5;return i>4?html.slice(0,i)+homeScreenHTML()+html.slice(i):homeScreenHTML()+html;};
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-feature="home-screen"]');if(!b)return;haptic();try{tg.addToHomeScreen();}catch{notice(phrase('Telegram не смог добавить иконку. Обнови Telegram и попробуй ещё раз.','Telegram could not add the shortcut. Update Telegram and try again.'),true);}});
 render();connectAccount();
 
