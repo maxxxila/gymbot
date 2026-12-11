@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.6.0';
+const VERSION='0.7.0';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}
@@ -109,9 +109,16 @@ const encoder=new TextEncoder();
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const bounded=(x,n=2000)=>typeof x==='string'&&x.length<=n;
 const number=(x,max=2000)=>((typeof x==='number'||(typeof x==='string'&&x.trim()!==''))&&Number.isFinite(Number(x))&&Number(x)>=0&&Number(x)<=max);
+function validPlan(p){return Array.isArray(p)&&p.length===7&&p.every(d=>Array.isArray(d)&&bounded(d[0],200)&&Array.isArray(d[1])&&d[1].length<=100&&d[1].every(e=>Array.isArray(e)&&bounded(e[0],160)&&e[0].trim()&&number(e[1])&&Number.isInteger(e[2])&&e[2]>0&&e[2]<=20&&Number.isInteger(e[3])&&e[3]>0&&e[3]<=1000&&number(e[4],1800)));}
+// Weight progression settings (0.7.0): steps in kg, reps above the planned target.
+function validProgression(p){return record(p)&&typeof p.enabled==='boolean'&&number(p.step,50)&&Number(p.step)>0&&number(p.dumbbell,50)&&Number(p.dumbbell)>0&&Number.isInteger(p.reps)&&p.reps>=1&&p.reps<=10&&Object.keys(p).every(k=>['enabled','step','dumbbell','reps'].includes(k));}
+// Marker left when a coach replaces the trainee's program; previous is the trainee's own plan.
+function validCoachPlan(c){return record(c)&&typeof c.by==='string'&&/^[1-9][0-9]{0,19}$/.test(c.by)&&bounded(c.name,100)&&bounded(c.at,40)&&Number.isFinite(Date.parse(c.at))&&(c.previous===undefined||validPlan(c.previous))&&(c.seen===undefined||typeof c.seen==='boolean')&&Object.keys(c).every(k=>['by','name','at','previous','seen'].includes(k));}
 function validState(x){
- if(!record(x)||!record(x.sessions)||Object.keys(x.sessions).length>3000||Object.keys(x).some(k=>!['sessions','plan','profile','preferences'].includes(k)))return false;
- if(x.plan!==undefined&&(!Array.isArray(x.plan)||x.plan.length!==7||!x.plan.every(d=>Array.isArray(d)&&bounded(d[0],200)&&Array.isArray(d[1])&&d[1].length<=100&&d[1].every(e=>Array.isArray(e)&&bounded(e[0],160)&&e[0].trim()&&number(e[1])&&Number.isInteger(e[2])&&e[2]>0&&e[2]<=20&&Number.isInteger(e[3])&&e[3]>0&&e[3]<=1000&&number(e[4],1800)))))return false;
+ if(!record(x)||!record(x.sessions)||Object.keys(x.sessions).length>3000||Object.keys(x).some(k=>!['sessions','plan','profile','preferences','progression','coachPlan'].includes(k)))return false;
+ if(x.plan!==undefined&&!validPlan(x.plan))return false;
+ if(x.progression!==undefined&&!validProgression(x.progression))return false;
+ if(x.coachPlan!==undefined&&!validCoachPlan(x.coachPlan))return false;
  if(x.profile!==undefined&&(!record(x.profile)||!['beginner','experienced'].includes(x.profile.level)||!['muscle','strength','general'].includes(x.profile.goal)||(!Number.isInteger(x.profile.days)||x.profile.days<1||x.profile.days>7)||typeof x.profile.adaptive!=='boolean'||(x.profile.weekdays!==undefined&&(!Array.isArray(x.profile.weekdays)||x.profile.weekdays.length!==x.profile.days||new Set(x.profile.weekdays).size!==x.profile.days||!x.profile.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<7)))||Object.keys(x.profile).some(k=>!['level','goal','days','adaptive','weekdays'].includes(k))))return false;
  if(x.preferences!==undefined&&(!record(x.preferences)||!['ru','en'].includes(x.preferences.lang)||!['compact','normal','large'].includes(x.preferences.size)||!['sound','vibration','both','silent'].includes(x.preferences.restAlert)||Object.keys(x.preferences).some(k=>!['lang','size','restAlert'].includes(k))))return false;
  return Object.entries(x.sessions).every(([id,s])=>{
@@ -206,9 +213,28 @@ async function socialAPI(req,env,user,path,url){
  }
  if(path==='/api/social/trainee'&&req.method==='GET'){
   if(!await q('SELECT 1 AS ok FROM coach_links WHERE coach_id=? AND trainee_id=?',user.id,other).first())return jsonReply(req,{error:'forbidden'},403);
-  const a=await q('SELECT state FROM accounts WHERE user_id=?',other).first();let st={sessions:{}};try{st=JSON.parse(a?.state||'{"sessions":{}}');}catch{}
+  const a=await q('SELECT state,revision FROM accounts WHERE user_id=?',other).first();let st={sessions:{}};try{st=JSON.parse(a?.state||'{"sessions":{}}');}catch{}
   const sessions=Object.values(st.sessions||{}).map(x=>({date:x.date,title:x.title||st.plan?.[x.day]?.[0]||'',feedback:x.feedback?{minutes:x.feedback.minutes,difficulty:x.feedback.difficulty}:undefined,exercises:(x.exercises||[]).map(e=>({name:e.name,sets:(e.sets||[]).filter(v=>v.done).map(v=>({w:v.w,r:v.r}))})).filter(e=>e.sets.length)})).filter(x=>x.exercises.length).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
-  return jsonReply(req,{trainee:await card(env,other),sessions});
+  return jsonReply(req,{trainee:await card(env,other),sessions,plan:st.plan||null,revision:a?.revision||0,coachPlan:st.coachPlan?{by:st.coachPlan.by,at:st.coachPlan.at}:null});
+ }
+ if(path==='/api/social/trainee/plan'&&req.method==='PUT'){
+  // A coach replaces the program of an accepted trainee. History is never touched.
+  if(!await q('SELECT 1 AS ok FROM coach_links WHERE coach_id=? AND trainee_id=?',user.id,other).first())return jsonReply(req,{error:'forbidden'},403);
+  let body;try{body=await bodyJSON(req);}catch{return jsonReply(req,{error:'invalid_body'},400);}
+  if(!Number.isSafeInteger(body.revision)||body.revision<1||!validPlan(body.plan))return jsonReply(req,{error:'invalid_plan'},400);
+  const a=await q('SELECT state,revision FROM accounts WHERE user_id=?',other).first();if(!a)return jsonReply(req,{error:'no_account'},404);
+  const st=JSON.parse(a.state);
+  if(a.revision!==body.revision)return jsonReply(req,{error:'conflict',plan:st.plan||null,revision:a.revision},409);
+  const keep=st.coachPlan&&!st.coachPlan.seen?st.coachPlan.previous:st.plan;
+  const next={...st,plan:body.plan,coachPlan:{by:user.id,name:user.name,at:now,...(keep?{previous:keep}:{})}};
+  if(!validState(next))return jsonReply(req,{error:'invalid_plan'},400);
+  const batch=await env.DB.batch([
+   q('INSERT OR IGNORE INTO account_backups (user_id,revision,state,created_at) SELECT user_id,revision,state,? FROM accounts WHERE user_id=? AND revision=?',now,other,a.revision),
+   q('UPDATE accounts SET state=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=?',JSON.stringify(next),now,other,a.revision)
+  ]);
+  if(!batch[1].meta.changes)return jsonReply(req,{error:'conflict'},409);
+  if(env.BOT_TOKEN){try{await send(env,other,'🧑‍🏫 '+(user.name||'Тренер')+' обновил(а) твою программу тренировок в MAXREP. Открой приложение, чтобы посмотреть изменения.',{inline_keyboard:[[appButton('Открыть программу')]]});}catch{}}
+  return jsonReply(req,{revision:a.revision+1});
  }
  return jsonReply(req,{error:'not_found'},404);
 }
@@ -265,7 +291,7 @@ async function accountAPI(req,env){
   return jsonReply(req,{error:'not_found'},404);
  }catch{return jsonReply(req,{error:'unavailable'},503);}
 }
-export {verifyUser,validState,usageStats,isAdmin,trainingSummary,RINGS};
+export {verifyUser,validState,validPlan,usageStats,isAdmin,trainingSummary,RINGS};
 export default {async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname.startsWith('/api/'))return accountAPI(req,env);

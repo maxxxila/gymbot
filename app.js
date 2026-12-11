@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;

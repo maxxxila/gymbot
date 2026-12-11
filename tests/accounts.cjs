@@ -95,6 +95,22 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  assert.equal((await (await call('/api/social',333)).json()).coaches[0].id,'111');
  const view=await (await call('/api/social/trainee?id=333',111)).json();assert.equal(view.sessions[0].exercises[0].name,'Private schedule');
  assert.equal((await call('/api/social/trainee?id=111',333)).status,403);
+ // Coach edits the trainee's program (0.7.0).
+ assert.equal(view.revision,1);assert.ok(Array.isArray(view.plan)||view.plan===null);
+ const coachPlan=Array.from({length:7},(_,i)=>i===0?['Грудь',[['Жим штанги лёжа',62.5,3,8,180]]]:['Отдых',[]]);
+ assert.equal((await call('/api/social/trainee/plan?id=333',222,'PUT',{revision:1,plan:coachPlan})).status,403);
+ assert.equal((await call('/api/social/trainee/plan?id=333',111,'PUT',{revision:1,plan:[['x',[]]]})).status,400);
+ const stale=await call('/api/social/trainee/plan?id=333',111,'PUT',{revision:7,plan:coachPlan});assert.equal(stale.status,409);assert.equal((await stale.json()).revision,1);
+ sent.length=0;
+ const put=await call('/api/social/trainee/plan?id=333',111,'PUT',{revision:1,plan:coachPlan});assert.equal(put.status,200);assert.equal((await put.json()).revision,2);
+ assert.equal(String(sent.at(-1).chat_id),'333');assert.match(sent.at(-1).text,/обновил/);
+ const traineeState=await (await call('/api/state',333)).json();assert.equal(traineeState.revision,2);assert.deepEqual(traineeState.state.plan,coachPlan);
+ assert.equal(traineeState.state.coachPlan.by,'111');assert.equal(traineeState.state.coachPlan.name,'User 111');assert.deepEqual(traineeState.state.sessions,scheduled.sessions);
+ assert.equal(module.validState(traineeState.state),true);
+ assert.equal((await call('/api/state',333,'PUT',{revision:2,state:{...traineeState.state,coachPlan:{...traineeState.state.coachPlan,seen:true},progression:{enabled:true,step:1.25,dumbbell:2,reps:2}}})).status,200);
+ assert.equal(module.validState({...traineeState.state,progression:{enabled:true,step:0,dumbbell:2,reps:2}}),false);
+ assert.equal(module.validState({...traineeState.state,progression:{enabled:true,step:2.5,dumbbell:2,reps:2,extra:1}}),false);
+ assert.equal(module.validState({...traineeState.state,coachPlan:{by:'x',name:'',at:'now'}}),false);
  assert.equal((await call('/api/social/coach?id=111',333,'DELETE')).status,200);
  assert.equal((await call('/api/social/trainee?id=333',111)).status,403);
  assert.equal((await call('/api/social/friend?id=111',222,'DELETE')).status,200);
