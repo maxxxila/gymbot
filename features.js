@@ -71,7 +71,7 @@ function mergeStates(base,local,remote){
   if(!choice)return null;
   if(choice.value!==undefined)result.sessions[id]=clone(choice.value);
  }
- for(const key of ['plan','profile','preferences']){const choice=merge(base[key],local[key],remote[key]);if(!choice)return null;if(choice.value!==undefined)result[key]=clone(choice.value);}
+ for(const key of ['plan','profile','preferences','progression','coachPlan']){const choice=merge(base[key],local[key],remote[key]);if(!choice)return null;if(choice.value!==undefined)result[key]=clone(choice.value);}
  return result;
 }
 async function accountRequest(path,options={}){

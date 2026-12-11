@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.6.1.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.7.0.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -68,6 +68,25 @@ count and the latest workout title. A coach sees completed sets of the last
 20 workouts only after the trainee accepts; either side can remove the link.
 The selected ring is stored locally and in the Worker's `social_profiles`
 table, never in the synced workout state. Requires Worker 0.6.0.
+
+## Weight progression and coach programs (0.7.0)
+
+`plan.js` adds double progression. For each planned exercise the app looks at
+the last workout where it was logged (any day). The working sets are the sets at
+the heaviest weight; when there are at least two of them (one if the plan has a
+single set) and each reached the planned reps plus a headroom (default +2), the
+next workout starts at weight + step with reps back at the plan. Lighter warm-up
+sets of a pyramid keep their weight. Steps: 2.5 kg, dumbbells 2 kg, at most 1 kg
+below 15 kg; all configurable in Settings → Weight progression, fractional steps
+allowed. The exercise card shows the increase and a "keep" button.
+
+A coach can open a trainee in the profile and edit their program (titles,
+exercises, weight, sets, reps, rest). The Worker (`PUT /api/social/trainee/plan`)
+checks the coach link and revision, keeps a backup, writes `plan` plus a
+`coachPlan` marker into the trainee's state and notifies the trainee in the bot.
+The trainee sees a banner with the changed days and can restore the previous
+program. New coach weights apply to the next workout of that exercise, then the
+normal progression continues. Requires Worker 0.7.0.
 
 ## Training and optional GPT
 
