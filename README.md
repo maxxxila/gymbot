@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.8.0.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.8.2.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -102,6 +102,12 @@ Technique-sensitive lifts are never chosen automatically for beginners; they can
 pick one by hand if such lifts are already in their log.
 A new exercise starts with an empty weight. After a break of more than 14 days
 weights drop about 10%; after two workouts rated 9+ isolation loses one set (min 2).
+
+Spellings (0.8.2): `SPELLINGS` maps common hand-typed names to catalogue exercises.
+A hand-picked exercise for the same movement also counts as the slot's exercise.
+Weights stay with the exact name; names with different notes in brackets (per side /
+total) are never compared for growth. Isolation work that is still growing is not
+rotated. A pyramid with more sets than planned keeps its heaviest set.
 
 Slot data (`slot`, `auto`, `keep`, `skip`) lives on session exercises, so no Worker
 change is needed. Settings → My program → "Build workouts from my logs"
