@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.8.1';
+const VERSION='0.8.3';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}

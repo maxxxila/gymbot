@@ -34,25 +34,58 @@ for(const [group,compound,items] of CATALOG)items.forEach(([name,en,flags=''],or
  if(!dict[name])dict[name]=en;
  catalogIndex.set(norm(name),item);catalogIndex.set(norm(en),item);
 });
-const catalogItem=name=>catalogIndex.get(norm(name))||null;
+// People type names their own way. Only wordings that clearly mean one catalogue
+// exercise are recognised; anything else stays a custom exercise.
+const SPELLINGS=[
+ [/^хам+ер(?!.*тяг)/,'Хаммер'],
+ [/^(?!.*обратн).*(pectoral|pec ?deck|бабочк)/,'Бабочка'],
+ [/^сведени[ея].*кроссовер/,'Сведения в кроссовере'],
+ [/^махи (в стороны|с гантелями)( сидя| стоя| с гантелями)*$/,'Махи в стороны'],
+ [/^бицепс обратным хватом/,'Бицепс обратным хватом'],
+ [/^бицепс (сидя )?с гантелями( сидя)?$/,'Бицепс сидя'],
+ [/^молот(очки|ки)( с гантелями| сидя| стоя)*$/,'Молоточки'],
+ [/^шраги с гантелями/,'Шраги'],
+ [/^икры стоя/,'Икры'],
+ [/^скручивани[ея] в тренажере/,'Скручивания в тренажёре'],
+ [/^скручивани[ея] (в кроссовере|на блоке|мяу)/,'Скручивания мяу мяу']
+];
+const plainName=name=>norm(String(name).replace(/\([^)]*\)/g,' '));
+// "Hammer (weight per side)" and "Hammer (total weight)" are one exercise in different units.
+const unitNote=name=>norm((String(name).match(/\([^)]*\)/g)||[]).join(' '));
+const catalogCache=new Map();
+function catalogItem(name){
+ if(!catalogCache.has(name)){const n=plainName(name),rule=SPELLINGS.find(([re])=>re.test(n));catalogCache.set(name,catalogIndex.get(norm(name))||catalogIndex.get(n)||(rule&&catalogIndex.get(norm(rule[1])))||null);}
+ return catalogCache.get(name);
+}
+// Identity of an exercise regardless of spelling.
+const exerciseKey=name=>norm(catalogItem(name)?.name||name);
 const groupItems=item=>CATALOG.find(g=>g[0]===item.group)[2].map(x=>catalogItem(x[0]));
 const autoEnabled=()=>data.profile?.adaptive!==false&&!data.coachPlan;
 const doneSets=e=>e.sets.filter(v=>v.done);
 const pastSessions=()=>completed().filter(s=>s.date<today());
 const findDone=(s,name)=>s.exercises.find(e=>e.name===name&&e.sets.some(v=>v.done));
-function lastDone(past,name){for(let i=past.length-1;i>=0;i--)if(findDone(past[i],name))return past[i].date;return '';}
+// Latest log of an exercise under any spelling.
+function lastLogged(past,name){const key=exerciseKey(name);for(let i=past.length-1;i>=0;i--){const e=past[i].exercises.find(x=>exerciseKey(x.name)===key&&x.sets.some(v=>v.done));if(e)return {date:past[i].date,name:e.name};}return {date:'',name};}
+// The exercise that filled a program row in a workout: by slot, by name, by another
+// spelling, or a hand-picked exercise for the same movement if only one row needs it.
+function slotEntry(s,rowName,d){
+ const done=s.exercises.filter(e=>e.sets.some(v=>v.done)),key=exerciseKey(rowName),group=catalogItem(rowName)?.group,rows=plan[d][1].map(r=>r[0]);
+ const free=done.filter(e=>!e.slot||!rows.includes(e.slot));
+ return done.find(e=>e.slot===rowName)||free.find(e=>e.name===rowName)||free.find(e=>exerciseKey(e.name)===key)||
+  (rows.filter(r=>catalogItem(r)?.group===group).length===1?free.find(e=>catalogItem(e.name)?.group===group):undefined);
+}
 // Best set of a workout as an estimated one-rep max (Epley); bodyweight work counts reps.
 const bestSet=e=>Math.max(...doneSets(e).map(v=>Number(v.w)>0?Number(v.w)*(1+Number(v.r)/30):Number(v.r)/1000));
 // What filled this slot in earlier workouts of the same program day, newest first,
 // limited to the current unbroken run of one exercise.
 function slotRun(past,rowName,d){
- const run=[],home=catalogItem(rowName);
+ const run=[];
  for(let i=past.length-1;i>=0;i--){
   const s=past[i];if(s.day!==d)continue;
-  const e=s.exercises.find(x=>x.slot===rowName&&x.sets.some(v=>v.done))||findDone(s,rowName);
+  const e=slotEntry(s,rowName,d);
   if(!e)continue;
-  if(!run.length&&e.name!==rowName&&catalogItem(e.name)?.group!==home?.group)break;
-  if(run.length&&e.name!==run[0].entry.name)break;
+  if(!run.length&&catalogItem(e.name)?.group!==catalogItem(rowName)?.group)break;
+  if(run.length&&exerciseKey(e.name)!==exerciseKey(run[0].entry.name))break;
   run.push({session:s,entry:e});
   if(e.keep)break; // The user chose this exercise: start counting from here.
  }
@@ -60,42 +93,51 @@ function slotRun(past,rowName,d){
 }
 function swapReason(run,row,item,main){
  const name=run[0]?.entry.name;if(!name)return null;
- if(run.length>=2&&run.slice(0,2).every(x=>x.session.feedback?.ratings?.[name]==='hard'))return 'hard';
+ if(run.length>=2&&run.slice(0,2).every(x=>x.session.feedback?.ratings?.[x.entry.name]==='hard'))return 'hard';
  // A weight increase is due: the exercise works, leave it alone.
  if(progressionTarget(name,doneSets(run[0].entry),row[2],row[3]))return null;
- if(!item.compound)return run.length>=AUTO.rotate?'rotate':null;
- const need=main?AUTO.mainPlateau:AUTO.plateau;if(run.length<need)return null;
- const scores=run.slice(0,need).map(x=>bestSet(x.entry));
+ // Results are comparable only while the weight is written in the same units.
+ const units=run.findIndex(x=>unitNote(x.entry.name)!==unitNote(name)),same=units<0?run:run.slice(0,units);
+ if(!item.compound){
+  if(run.length<AUTO.rotate)return null;
+  const earlier=same.slice(1,AUTO.rotate).map(x=>bestSet(x.entry));
+  return earlier.length&&bestSet(same[0].entry)>Math.max(...earlier)+1e-9?null:'rotate';
+ }
+ const need=main?AUTO.mainPlateau:AUTO.plateau;if(same.length<need)return null;
+ const scores=same.slice(0,need).map(x=>bestSet(x.entry));
  return Math.max(...scores.slice(0,-1))<=scores.at(-1)+1e-9?'plateau':null;
 }
 // Allowed replacements, best first: not planned on another day, not declined, least recently done.
 function replacements(current,used,d,past=pastSessions()){
  const item=catalogItem(current);if(!item)return [];
  const skilled=data.profile?.level==='experienced'||past.some(s=>s.exercises.some(e=>needsInstructor(e.name)&&e.sets.some(v=>v.done)));
- const elsewhere=new Set(plan.flatMap((p,i)=>i===d?[]:p[1].map(e=>norm(e[0])))),declined={};
- for(const s of Object.values(data.sessions))for(const e of s.exercises)for(const n of e.skip||[])if(s.date>(declined[n]||''))declined[n]=s.date;
- return groupItems(item).filter(x=>x!==item&&!used.has(norm(x.name))&&(skilled||!needsInstructor(x.name)&&!x.advanced)).map(x=>{const last=lastDone(past,x.name);return {...x,last,declined:Boolean(declined[x.name]&&declined[x.name]>=last)};})
-  .sort((a,b)=>a.declined-b.declined||elsewhere.has(norm(a.name))-elsewhere.has(norm(b.name))||a.last.localeCompare(b.last)||a.order-b.order);
+ const elsewhere=new Set(plan.flatMap((p,i)=>i===d?[]:p[1].map(e=>exerciseKey(e[0])))),declined={};
+ for(const s of Object.values(data.sessions))for(const e of s.exercises)for(const n of e.skip||[]){const k=exerciseKey(n);if(s.date>(declined[k]||''))declined[k]=s.date;}
+ return groupItems(item).filter(x=>x!==item&&!used.has(exerciseKey(x.name))&&(skilled||!needsInstructor(x.name)&&!x.advanced)).map(x=>{const l=lastLogged(past,x.name),no=declined[exerciseKey(x.name)];return {...x,name:l.name,last:l.date,declined:Boolean(no&&no>=l.date)};})
+  .sort((a,b)=>a.declined-b.declined||elsewhere.has(exerciseKey(a.name))-elsewhere.has(exerciseKey(b.name))||a.last.localeCompare(b.last)||a.order-b.order);
 }
 function autoRows(d){
  const rows=plan[d][1],past=pastSessions(),main=rows.find(r=>catalogItem(r[0])?.compound);
  const slots=rows.map(row=>{const item=catalogItem(row[0]),run=item&&!timed(row[0])?slotRun(past,row[0],d):[];return {row,item,run,name:run[0]?.entry.name||row[0],why:run.length?swapReason(run,row,item,row===main):null};});
- const used=new Set([...rows.map(r=>norm(r[0])),...slots.map(s=>norm(s.name))]);
+ const used=new Set([...rows.map(r=>exerciseKey(r[0])),...slots.map(s=>exerciseKey(s.name))]);
  const rank={hard:0,plateau:1,rotate:2};
  slots.filter(s=>s.why).sort((a,b)=>rank[a.why]-rank[b.why]||b.run.length-a.run.length).slice(0,AUTO.maxSwaps).forEach(s=>{
   // The slot's own program exercise may come back; other rows of the day may not repeat.
-  const taken=new Set(used);if(s.name!==s.row[0])taken.delete(norm(s.row[0]));
+  const taken=new Set(used);if(exerciseKey(s.name)!==exerciseKey(s.row[0]))taken.delete(exerciseKey(s.row[0]));
   // Beginners may pick a technical lift by hand, but the app never puts one in for them.
   const next=replacements(s.name,taken,d,past).find(x=>!x.declined&&(data.profile?.level==='experienced'||!needsInstructor(x.name)));if(!next)return;
-  s.from=s.name;s.name=next.name;used.add(norm(next.name));
+  s.from=s.name;s.name=next.name;used.add(exerciseKey(next.name));
  });
  return slots;
 }
 // Weights come from this exercise's own last log. A new exercise starts with an empty
 // weight: loads on different machines are not comparable, so nothing is guessed.
+const cutsTop=(done,n)=>done.length>n&&Math.max(...done.map(v=>Number(v.w)))>Math.max(...done.slice(0,n).map(v=>Number(v.w)));
 function setsFor(name,n,r,fallback=''){
  const last=lastEntry(name),done=last?doneSets(last.entry):[],up=last?progressionTarget(name,done,n,r):null,empty=catalogItem(name)?.body?0:fallback;
- const sets=Array.from({length:n},(_,i)=>({w:done[i]?.w??done.at(-1)?.w??empty,r:done[i]?.r??done.at(-1)?.r??r,done:false}));
+ // A pyramid longer than the plan keeps its heaviest set instead of losing it.
+ const count=cutsTop(done,n)?done.length:n;
+ const sets=Array.from({length:count},(_,i)=>({w:done[i]?.w??done.at(-1)?.w??empty,r:done[i]?.r??done.at(-1)?.r??r,done:false}));
  if(up){const heavy=sets.filter(v=>Number(v.w)===up.from);for(const v of heavy.length?heavy:sets){v.w=up.to;v.r=r;}}
  return {sets,up};
 }
@@ -109,14 +151,14 @@ function adjustLoad(s){
  }
  const two=past.slice(-2);
  if(two.length===2&&two.every(p=>p.feedback?.difficulty>=AUTO.hardEffort)){
-  let cut=0;for(const e of s.exercises){const item=catalogItem(e.name);if(item&&!item.compound&&e.sets.length>2){e.sets.pop();cut++;}}
+  let cut=0;for(const e of s.exercises){const item=catalogItem(e.name);if(item&&!item.compound&&e.sets.length>2){const light=Number(e.sets[0].w)<Number(e.sets.at(-1).w);e.sets.splice(light?0:-1,1);cut++;}}
   if(cut)s.auto={load:'tired',cut};
  }
 }
 const sessionBeforeAuto=session;
 session=function(){
  if(data.sessions[sessionId()]||!autoEnabled())return sessionBeforeAuto();
- const original=plan[day][1],slots=autoRows(day);let s;
+ const original=plan[day][1],slots=autoRows(day),previous=pastSessions().filter(x=>x.day===day).at(-1);let s;
  // The inner builders read the program by name, so show them today's exercises.
  plan[day][1]=slots.map(x=>x.name===x.row[0]?x.row:[x.name,0,...x.row.slice(2)]);
  try{s=sessionBeforeAuto();}finally{plan[day][1]=original;}
@@ -124,7 +166,10 @@ session=function(){
   const e=s.exercises[i],replaced=x.name!==x.row[0];
   if(replaced)e.slot=x.row[0];
   if(x.from)e.auto={from:x.from,why:x.why};
-  if(x.from||(replaced&&!e.sets.some(v=>Number(v.w)>0))){
+  // The inner builder copies sets only from the last workout of this day; look further back
+  // when the exercise was missed there or its heaviest set did not fit the plan.
+  const last=timed(x.name)?null:lastEntry(x.name),missed=!previous||!findDone(previous,x.name);
+  if(x.from||(last?missed||cutsTop(doneSets(last.entry),x.row[2]):replaced)){
    const {sets,up}=setsFor(x.name,x.row[2],x.row[3],replaced||!(Number(x.row[1])>0)?'':x.row[1]);
    e.sets=sets;delete e.up;if(up)e.up=up;
   }
@@ -134,7 +179,7 @@ session=function(){
 // Drop today's prepared but untouched workouts so they are rebuilt with current rules.
 function dropUntouched(state){for(const [id,s] of Object.entries(state.sessions))if(s.date===today()&&!s.startedAt&&!completedSets(s).length&&!s.exercises.some(e=>e.keep))delete state.sessions[id];}
 function swapExercise(i,name){
- const id=sessionId(),old=session().exercises[i];if(!old||doneSets(old).length||session().exercises.some(e=>norm(e.name)===norm(name)))return false;
+ const id=sessionId(),old=session().exercises[i];if(!old||doneSets(old).length||session().exercises.some((e,k)=>k!==i&&exerciseKey(e.name)===exerciseKey(name)))return false;
  const slot=old.slot||old.name,row=plan[day][1].find(r=>r[0]===slot),{sets,up}=setsFor(name,old.sets.length||3,row?.[3]??(Number(old.sets[0]?.r)||10),name===slot&&Number(row?.[1])>0?row[1]:'');
  const next={name,t:old.t,sets,keep:true,skip:[...new Set([...(old.skip||[]),old.name])].filter(n=>n!==name)};
  if(name!==slot)next.slot=slot;if(up)next.up=up;
@@ -163,7 +208,7 @@ const workBeforeAuto=workHTML;
 workHTML=function(){const html=workBeforeAuto(),load=loadText(session().auto),mark='<section class="panel exercise-card">';return load?html.replace(mark,()=>'<p class="progress-note swap"><span aria-hidden="true">↓</span><span>'+load+'</span></p>'+mark):html;};
 function openSwap(i){
  const s=session(),e=s.exercises[i];if(!e||doneSets(e).length)return;
- const list=replacements(e.name,new Set(s.exercises.map(x=>norm(x.name))),day);
+ const list=replacements(e.name,new Set(s.exercises.map(x=>exerciseKey(x.name))),day);
  editorContext=null;
  editor.innerHTML='<div class="swap-dialog"><h2 id="editor-title">'+phrase('Чем заменить?','Swap for')+'</h2><p class="muted">'+esc(displayName(e.name))+phrase(': упражнения на то же движение.',': exercises for the same movement.')+'</p>'+(list.length?list.map(x=>{const l=lastEntry(x.name),top=l?doneSets(l.entry).reduce((a,v)=>Number(v.w)>Number(a.w)?v:a):null;return '<button type="button" class="wide swap-option" data-auto="swap" data-i="'+i+'" data-name="'+esc(x.name)+'"><b>'+esc(displayName(x.name))+'</b><small>'+(top?num(top.w)+' × '+num(top.r)+' · '+formatDate(l.session.date):phrase('ещё нет в истории','not in your log yet'))+'</small></button>';}).join(''):'<p>'+phrase('Других подходящих упражнений нет.','No other suitable exercises.')+'</p>')+'<div class="dialog-actions"><button type="button" class="quiet" data-auto="close">'+phrase('Отмена','Cancel')+'</button></div></div>';
  editor.showModal();

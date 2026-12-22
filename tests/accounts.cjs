@@ -115,7 +115,7 @@ const state=name=>({sessions:{'2026-12-07_0':{date:'2026-12-07',day:0,exercises:
  assert.equal((await call('/api/social/trainee?id=333',111)).status,403);
  assert.equal((await call('/api/social/friend?id=111',222,'DELETE')).status,200);
  assert.equal((await (await call('/api/social',111)).json()).friends.length,0);
- // Exports: a document in the verified user's own chat only (0.8.1).
+ // Exports: a document in the verified user's own chat only (0.8.3).
  const docs=[];let botReply={ok:true,result:{}};
  global.fetch=async(url,options)=>{docs.push({url,form:options.body});return Response.json(botReply,{status:botReply.error_code||200});};
  const file={name:'MAXREP-2026-12-22.md',content:'## Спина\n- Тяга: 60 × 10'};
