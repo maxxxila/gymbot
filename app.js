@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;
@@ -294,11 +294,13 @@ function submitEditor(form) {
   if (!name || s.exercises.some((e,i)=>i!==index&&norm(e.name)===norm(name))) {document.querySelector('#form-error').textContent=phrase('Укажи уникальное название упражнения.','Enter a unique exercise name.');return;}
   if (!validNumber(w,2000)||!validNumber(r,1000,true)||r<1||!validNumber(n,20,true)||n<1||!validNumber(t,1800,true)) return;
   if (!mutate(next=>{
-    const list=next.sessions[id].exercises,newEx={name,t,sets:Array.from({length:n},()=>({w,r,done:false}))};
+    const list=next.sessions[id].exercises,newEx={name,t,sets:Array.from({length:n},()=>({w,r,done:false}))},slot=old?.slot;
+    // A replacement keeps its program slot unless it is renamed or saved to the program.
+    if (slot&&old.name===name&&!template) {newEx.slot=slot;for(const k of ['keep','skip','auto'])if(old[k])newEx[k]=old[k];}
     const done=old?.sets.filter(x=>x.done)||[];
-    if (old && done.length) {list[index].sets=done;if(old.name===name){list[index].sets.push(...newEx.sets);list[index].t=t;}else list.splice(index+1,0,newEx);}
+    if (old && done.length) {list[index].sets=done;if(old.name===name){list[index].sets.push(...newEx.sets);list[index].t=t;if(template)delete list[index].slot;}else list.splice(index+1,0,newEx);}
     else if (old) list[index]=newEx;else list.push(newEx);
-    if (template) {next.plan=clone(plan);const rows=next.plan[day][1],pi=rows.findIndex(e=>norm(e[0])===norm(old?.name||name)),row=[name,w,n,r,t];if(pi>=0)rows[pi]=row;else rows.push(row);}
+    if (template) {next.plan=clone(plan);const rows=next.plan[day][1],pi=rows.findIndex(e=>norm(e[0])===norm(slot||old?.name||name)),row=[name,w,n,r,t];if(pi>=0)rows[pi]=row;else rows.push(row);}
   })) return;
   plan=clone(data.plan||defaultPlan);editor.close();render();notice(template?phrase('Упражнение и программа сохранены.','Exercise and program saved.'):phrase('Упражнение сохранено для сегодняшней тренировки.','Exercise saved for today.'));
 }
@@ -349,7 +351,7 @@ document.addEventListener('click',e=>{
       const {id,index}=editorContext,ex=session().exercises[index];if(!ex)break;
       if(!confirm(phrase('Убрать незаписанные подходы? Выполненные останутся в истории.','Remove unlogged sets? Completed sets stay in history.')))break;
       const template=editor.querySelector('[name=template]').checked;
-      if(mutate(next=>{const list=next.sessions[id].exercises;list[index].sets=list[index].sets.filter(x=>x.done);if(!list[index].sets.length)list.splice(index,1);if(template){next.plan=clone(plan);next.plan[day][1]=next.plan[day][1].filter(row=>row[0]!==ex.name);}})){plan=clone(data.plan||defaultPlan);editor.close();render();}break;
+      if(mutate(next=>{const list=next.sessions[id].exercises;list[index].sets=list[index].sets.filter(x=>x.done);if(!list[index].sets.length)list.splice(index,1);if(template){next.plan=clone(plan);next.plan[day][1]=next.plan[day][1].filter(row=>row[0]!==(ex.slot||ex.name));}})){plan=clone(data.plan||defaultPlan);editor.close();render();}break;
     }
     case 'quick-cancel':quickPending=null;quickMessage='';render();break;
     case 'quick-undo':{const undo=quickUndo;if(undo?.id!==sessionId())break;if(mutate(next=>{next.sessions[undo.id]=undo.snapshot;})){rest=undo.rest;clearInterval(restInterval);saveRest();if(rest)restInterval=setInterval(paintRest,250);quickMessage='';render();}break;}

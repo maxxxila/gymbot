@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.7.0.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.8.0.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -87,6 +87,30 @@ checks the coach link and revision, keeps a backup, writes `plan` plus a
 The trainee sees a banner with the changed days and can restore the previous
 program. New coach weights apply to the next workout of that exercise, then the
 normal progression continues. Requires Worker 0.7.0.
+
+## Workouts built from logs (0.8.0)
+
+`auto.js` treats each program row as a slot and picks today's exercise from the
+logs. Rules, per slot and program day: rated hard twice in a row, or no growth in
+estimated 1RM (compound: 3 workouts, first compound of the day: 4), or 3 workouts
+of the same isolation exercise → swap to another exercise of the same movement
+group. At most two swaps per workout; an exercise due for a weight increase stays.
+Replacements come only from `CATALOG`; custom and timed exercises are never
+replaced, and nothing is rotated while a coach program is active. Candidates are
+ordered by: not declined, not planned on another day, least recently done.
+Technique-sensitive lifts are never chosen automatically for beginners; they can
+pick one by hand if such lifts are already in their log.
+A new exercise starts with an empty weight. After a break of more than 14 days
+weights drop about 10%; after two workouts rated 9+ isolation loses one set (min 2).
+
+Slot data (`slot`, `auto`, `keep`, `skip`) lives on session exercises, so no Worker
+change is needed. Settings → My program → "Build workouts from my logs"
+(`profile.adaptive`) turns it off. Test: `node tests/auto.cjs`.
+
+Basis: ACSM 2026 resistance training update (consistency over complexity, machines
+and free weights both work) and Kassiano et al. 2022, PMID 35438660 (systematic
+variation helps, frequent random changes may hinder). The exact thresholds above are product
+choices, not values from those papers.
 
 ## Training and optional GPT
 
