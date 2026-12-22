@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.8.0.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.8.1.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -46,6 +46,13 @@ JSON export/import remains available for manual transfer.
 Import replaces history and templates after confirmation and validates the whole
 backup before writing. Invalid stored data is kept intact and can be downloaded.
 Concurrent windows stop saving when another window changes the data.
+
+## Exports in Telegram (0.8.1)
+
+Telegram's in-app browser cannot save `blob:` downloads, so inside Telegram every
+export is posted to the Worker's `/api/export`, which sends it with `sendDocument`
+to the verified user's own bot chat. If that fails the app offers the system share
+sheet (when available) and copying the text. Standalone browsers download directly.
 
 ## Achievements and training days (0.5.3)
 

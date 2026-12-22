@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.7.0';
+const VERSION='0.8.1';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}
@@ -24,6 +24,13 @@ function help(lang){return text(lang,
  'MAXREP — дневник тренировок.\n\n1. Открой приложение и выбери день программы.\n2. Укажи вес и повторы, затем отметь выполненный подход. Он сохранится сразу, а таймер отдыха запустится автоматически.\n3. Быстрая запись: «жим 60 4» — один подход, 60 кг, 4 повтора. Если жимов несколько, приложение предложит выбрать упражнение.\n4. После тренировки можно оценить нагрузку.\n\nВ Telegram записи синхронизируются с твоим личным аккаунтом; без связи сохраняются на устройстве. Резервная JSON-копия, звук/вибрация и необязательный GPT со своим ключом — в настройках.',
  'MAXREP — your workout log.\n\n1. Open the app and select a program day.\n2. Enter weight and reps, then mark the set complete. It saves immediately and starts the rest timer.\n3. Quick log: "bench 60 4" records one set at 60 kg for 4 reps. Choose an exercise if several presses match.\n4. Rate effort after your workout.\n\nIn Telegram, records sync to your own account and save locally while offline. Settings has JSON backups, sound/vibration and optional GPT with your own key.');}
 function support(lang){return text(lang,'Спасибо за поддержку MAXREP 💜\n\nВсе функции доступны бесплатно. Платежи пока не подключены.','Thanks for supporting MAXREP 💜\n\nAll features are free. Payments are not connected yet.');}
+async function sendFile(env,id,name,content,caption){
+ const form=new FormData();form.set('chat_id',String(id));form.set('caption',caption);
+ form.set('document',new Blob([content],{type:name.endsWith('.json')?'application/json':'text/markdown'}),name);
+ const res=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/sendDocument',{method:'POST',body:form,signal:AbortSignal.timeout(12000)});
+ const result=await res.json();
+ if(!res.ok||!result.ok){const error=new Error('Telegram sendDocument failed');error.status=result.error_code||res.status;error.description=result.description||'';throw error;}
+}
 async function send(env,id,message,reply_markup){try{await api(env,'sendMessage',{chat_id:id,text:message,reply_markup});}catch(e){if(e.status!==403)throw e;}}
 // Admin is the numeric Telegram ID in ADMIN_IDS (comma separated) when configured,
 // otherwise the owner's Telegram username, as for the legacy migration.
@@ -143,7 +150,7 @@ async function verifyUser(initData,token,now=Date.now()){
  return {id:String(user.id),name:typeof user.first_name==='string'?user.first_name.slice(0,100):'',photo:typeof user.photo_url==='string'&&/^https:\/\/[^\s"'<>]{1,500}$/.test(user.photo_url)?user.photo_url:'',legacyOwner:typeof user.username==='string'&&user.username.toLowerCase()==='maxxxila'};
 }
 function jsonReply(req,value,status=200){const origin=req.headers.get('Origin');return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':APP_ORIGINS.has(origin)?origin:APP_ORIGIN,'Vary':'Origin','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type'}});}
-async function bodyJSON(req){const raw=await req.text();if(encoder.encode(raw).byteLength>1000000)throw Error('size');return JSON.parse(raw);}
+async function bodyJSON(req,limit=1000000){const raw=await req.text();if(encoder.encode(raw).byteLength>limit)throw Error('size');return JSON.parse(raw);}
 // ---- Social (0.6.0): public card, friends, coach links. Only summaries are shared
 // with friends; full workouts are shared only with a coach the trainee accepted.
 const RINGS=['none','violet','ice','gold','emerald','fire','iron','royal','neon','titan','rainbow','sunset','toxic','obsidian'];
@@ -268,6 +275,14 @@ async function accountAPI(req,env){
    return jsonReply(req,{revision:body.revision+1});
   }
   if(path==='/api/social'||path.startsWith('/api/social/'))return await socialAPI(req,env,user,path,new URL(req.url));
+  // Exports go only to the verified user's own chat with the bot.
+  if(path==='/api/export'&&req.method==='POST'){
+   let body;try{body=await bodyJSON(req,10000000);}catch{return jsonReply(req,{error:'invalid_body'},400);}
+   if(!/^[A-Za-z0-9-]{1,80}\.(md|json)$/.test(body?.name||'')||typeof body.content!=='string'||!body.content)return jsonReply(req,{error:'invalid_file'},400);
+   try{await sendFile(env,user.id,body.name,body.content,'MAXREP');}
+   catch(e){return e.status===403||/chat not found/i.test(e.description||'')?jsonReply(req,{error:'no_chat'},409):jsonReply(req,{error:'send_failed'},502);}
+   return jsonReply(req,{ok:true});
+  }
   if(path==='/api/backups'&&req.method==='GET'){
    const rows=await env.DB.prepare('SELECT revision,state,created_at FROM account_backups WHERE user_id=? ORDER BY revision DESC LIMIT 10').bind(user.id).all();
    return jsonReply(req,{backups:rows.results.map(r=>({...r,state:JSON.parse(r.state)}))});

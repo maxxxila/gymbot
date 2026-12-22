@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 const tg = window.Telegram?.WebApp;
 const launchUser = tg?.initData && Number.isSafeInteger(tg?.initDataUnsafe?.user?.id) && tg.initDataUnsafe.user.id>0 ? String(tg.initDataUnsafe.user.id) : 'local';
 const accountSuffix = launchUser==='local'?'':':'+launchUser;
@@ -304,7 +304,33 @@ function submitEditor(form) {
   })) return;
   plan=clone(data.plan||defaultPlan);editor.close();render();notice(template?phrase('Упражнение и программа сохранены.','Exercise and program saved.'):phrase('Упражнение сохранено для сегодняшней тренировки.','Exercise saved for today.'));
 }
-function download(name,body,type) {const u=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+function download(name,body,type) {
+  // Telegram's in-app browser ignores <a download> for blob: links: on iOS the file
+  // replaces the app as plain text. There the bot sends the file to the user's chat.
+  if (launchUser!=='local') { sendExport(name,body,type); return; }
+  const u=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
+}
+let exportBusy=false;
+async function sendExport(name,body,type) {
+  if (exportBusy) return;
+  if (!body) { toast(phrase('Пока нечего выгружать: нет выполненных подходов.','Nothing to export yet: no completed sets.')); return; }
+  exportBusy=true;toast(phrase('Отправляю файл в чат с ботом…','Sending the file to your bot chat…'));
+  const post=()=>accountRequest('/api/export',{method:'POST',body:JSON.stringify({name,content:body})});
+  try {
+    try { await post(); }
+    catch(e) { if (e.body?.error!=='no_chat'||!await askWriteAccess()) throw e; await post(); }
+    toast(phrase('Готово: файл в чате с ботом MAXREP.','Done: the file is in your MAXREP bot chat.'));
+  } catch { exportFallback(name,body,type); }
+  finally { exportBusy=false; }
+}
+function askWriteAccess() { return new Promise(resolve=>{ try { tg.requestWriteAccess(ok=>resolve(!!ok)); } catch { resolve(false); } }); }
+function exportFallback(name,body,type) {
+  notice(phrase('Не удалось отправить файл в чат с ботом. Можно забрать данные так: ','Could not send the file to your bot chat. You can still get your data: '),true);
+  const el=document.querySelector('#notice'),add=(label,run)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;el.append(b);};
+  let file=null;try { const f=new File([body],name,{type:type.split(';')[0]});if (navigator.canShare?.({files:[f]})) file=f; } catch {}
+  if (file) add(phrase('Поделиться файлом','Share file'),async()=>{try { await navigator.share({files:[file]});notice(''); } catch {}});
+  add(phrase('Скопировать текст','Copy text'),async()=>{try { await navigator.clipboard.writeText(body);notice('');toast(phrase('Текст скопирован','Text copied')); } catch { toast(phrase('Не удалось скопировать текст.','Could not copy the text.')); }});
+}
 function markdown() {return completed().map(s=>'## '+s.date+' — '+plan[s.day][0]+'\n'+s.exercises.filter(e=>e.sets.some(x=>x.done)).map(e=>'- '+e.name+': '+e.sets.filter(x=>x.done).map(x=>x.w+' × '+x.r+(timed(e.name)?' s':'')).join(', ')).join('\n')).join('\n\n');}
 async function importFile(input) {
   const file=input.files?.[0];if(!file||importInProgress)return;importInProgress=true;
