@@ -1,13 +1,13 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.8.3.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.9.0.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
 
 The frontend is static HTML/CSS/JavaScript, published from `main` by GitHub Pages.
 The Cloudflare frontend at https://maxxxilagymbot.tutov-bim.workers.dev also builds
-from this repository. Root `wrangler.jsonc` publishes only the nine allowlisted
+from this repository. Root `wrangler.jsonc` publishes only the allowlisted
 browser assets assembled by `scripts/build-static.cjs`. The Telegram/API Worker
 has its own config in `worker/wrangler.jsonc` and a separate Cloudflare account.
 `index.html` loads `program.js` (default program, translations and aliases),
@@ -30,7 +30,8 @@ While the account server is unavailable, the original owner's Telegram app can
 continue reading and saving the existing device log under its old keys. The local
 username hint never authorizes a copy or upload: the server must verify the owner
 before switching to personal storage. Other Telegram users use their own cache.
-Other accounts start with a separate three-day template without the owner's loads.
+Other accounts answer three questions on first launch (see below) and start without
+the owner's loads.
 Each set saves locally immediately and queues a personal cloud save.
 Exercise templates are optional `plan` data in the same backup. Editing preserves
 completed sets. Previous completed sessions supply starting weights and reps.
@@ -125,6 +126,26 @@ and free weights both work) and Kassiano et al. 2022, PMID 35438660 (systematic
 variation helps, frequent random changes may hinder). The exact thresholds above are product
 choices, not values from those papers.
 
+## First-run questionnaire (0.9.0)
+
+`onboarding.js` asks a new user for experience, goal and training days, previews the
+week and builds the program. It is shown only when the account has no profile, no
+logged sets, no coach program and an untouched starter program; inside Telegram it
+also waits for the server, so an existing user on a new phone is never asked. Skipping
+keeps the simple three-day program. Existing programs and history are not changed.
+
+Beginners train the whole body on 1–3 days and alternate upper/lower from 4 days, on
+exercises without the instructor warning. Experienced users get full body on 1–2 days,
+upper/lower/full on 3, upper/lower twice on 4, upper/lower/push/pull/legs on 5 and
+push/pull/legs twice on 6. With 2–6 days, chest, back and legs are trained at least
+twice a week. All exercises come from `CATALOG` (plus the plank), so `auto.js` rotates
+them. Catalogue rows without a load start with an empty weight instead of 0 kg.
+
+Basis: the ACSM 2026 update (each major muscle group at least twice a week; heavy
+loads for strength, more weekly sets for muscle) and Ramos-Campo et al. 2024, PMID
+38595233 (split and full body give similar results at equal volume). The exact
+templates, sets and reps are product choices, not values from those sources.
+
 ## Training and optional GPT
 
 After finishing, users can record duration, effort (1–10), notes and exercise
@@ -136,8 +157,8 @@ select their own load, not a recommended working weight.
 
 Users choose any 1–7 weekdays in Settings → My program. Saving the profile only
 stores the selection. Save and apply days moves existing templates in order;
-additional days repeat templates. Building a basic program also uses the saved
-weekdays. Neither action rewrites history or already opened sessions. Legacy
+additional days repeat templates. "Build a program from my profile" uses the saved
+experience, goal and weekdays. Neither action rewrites history or already opened sessions. Legacy
 profiles without a weekday list use their existing program's days.
 
 For beginners, known technique-sensitive free-weight exercises display a warning
@@ -178,7 +199,14 @@ Dependency-free checks:
 node tests/worker-smoke.cjs
 node tests/accounts.cjs
 node tests/features.cjs
+node tests/plan.cjs
+node tests/auto.cjs
+node tests/export.cjs
+node tests/onboarding.cjs
 ```
+
+`node tests/onboarding-ui.cjs` checks the questionnaire in Chrome (same variables as
+`app-smoke.cjs`).
 
 The account suite uses real SQLite through Python 3 and tests signed identities,
 two-user isolation, expiry/tampering, revision conflicts, backups and a mocked

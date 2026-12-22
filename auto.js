@@ -169,7 +169,9 @@ session=function(){
   // The inner builder copies sets only from the last workout of this day; look further back
   // when the exercise was missed there or its heaviest set did not fit the plan.
   const last=timed(x.name)?null:lastEntry(x.name),missed=!previous||!findDone(previous,x.name);
-  if(x.from||(last?missed||cutsTop(doneSets(last.entry),x.row[2]):replaced)){
+  // A program row without a load asks for a weight instead of suggesting 0 kg.
+  const unset=!last&&!timed(x.name)&&Boolean(x.item)&&!(Number(x.row[1])>0);
+  if(x.from||(last?missed||cutsTop(doneSets(last.entry),x.row[2]):replaced||unset)){
    const {sets,up}=setsFor(x.name,x.row[2],x.row[3],replaced||!(Number(x.row[1])>0)?'':x.row[1]);
    e.sets=sets;delete e.up;if(up)e.up=up;
   }

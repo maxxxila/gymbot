@@ -29,7 +29,7 @@ function instance(id,fixture={}){
   rows.set(id,{state:body.state,revision:row.revision+1});return Response.json({revision:row.revision+1});
  };
  vm.createContext(context);
- for(const file of ['program.js','app.js','features.js','plan.js','auto.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context,{filename:file});
+ for(const file of ['program.js','app.js','features.js','plan.js','auto.js','onboarding.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context,{filename:file});
  return {context,el,counters,run:code=>vm.runInContext(code,context)};
 }
 const tick=()=>new Promise(r=>setImmediate(r));

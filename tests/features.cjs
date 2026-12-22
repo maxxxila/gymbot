@@ -28,7 +28,7 @@ function instance(id,fixture={}){
   rows.set(id,{state:body.state,revision:row.revision+1});return Response.json({revision:row.revision+1});
  };
  vm.createContext(context);
- for(const file of ['program.js','app.js','features.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context,{filename:file});
+ for(const file of ['program.js','app.js','features.js','plan.js','auto.js','onboarding.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context,{filename:file});
  return {context,el,counters,run:code=>vm.runInContext(code,context)};
 }
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -39,7 +39,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
  assert.equal(store.get('maxxxila-gym-v1'),JSON.stringify(legacy));
  assert.ok(!b.run('JSON.stringify(data)').includes('PRIVATE LEGACY'));assert.ok(b.run('plan.flatMap(d=>d[1]).every(e=>e[1]===0)'));
  assert.ok(rows.get(111).state.plan);assert.equal(coachCalls,0);
- assert.match(b.run('homeHTML()'),/<span>\/ 3<\/span>/);
+ assert.match(b.run('homeHTML()'),/intro-form/);assert.match(b.run('homeBeforeIntro()'),/<span>\/ 3<\/span>/);
  assert.match(a.run('homeHTML()'),/<span>\/ 5<\/span>/);
  const offline={username:'maxxxila',offline:true,owner:true},owner=instance(333,offline);await tick();
  assert.equal(owner.run('legacyLocal'),true);assert.equal(owner.run('cloudStatus'),'offline');
