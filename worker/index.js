@@ -1,6 +1,6 @@
 const APP='https://maxxxila.github.io/gymbot/';
 const USERNAME='maxxxila_gymbot';
-const VERSION='0.8.3';
+const VERSION='0.10.0';
 const text=(lang,ru,en)=>lang==='en'?en:ru;
 const language=user=>user?.language_code?.startsWith('en')?'en':'ru';
 function appButton(label,tab='work'){return {text:label,web_app:{url:APP+(tab==='work'?'':'?tab='+tab)}};}
@@ -21,8 +21,8 @@ async function api(env,method,body={}){
  return result.result;
 }
 function help(lang){return text(lang,
- 'MAXREP — дневник тренировок.\n\n1. Открой приложение и выбери день программы.\n2. Укажи вес и повторы, затем отметь выполненный подход. Он сохранится сразу, а таймер отдыха запустится автоматически.\n3. Быстрая запись: «жим 60 4» — один подход, 60 кг, 4 повтора. Если жимов несколько, приложение предложит выбрать упражнение.\n4. После тренировки можно оценить нагрузку.\n\nВ Telegram записи синхронизируются с твоим личным аккаунтом; без связи сохраняются на устройстве. Резервная JSON-копия, звук/вибрация и необязательный GPT со своим ключом — в настройках.',
- 'MAXREP — your workout log.\n\n1. Open the app and select a program day.\n2. Enter weight and reps, then mark the set complete. It saves immediately and starts the rest timer.\n3. Quick log: "bench 60 4" records one set at 60 kg for 4 reps. Choose an exercise if several presses match.\n4. Rate effort after your workout.\n\nIn Telegram, records sync to your own account and save locally while offline. Settings has JSON backups, sound/vibration and optional GPT with your own key.');}
+ 'MAXREP — дневник тренировок.\n\n1. Открой приложение и выбери день программы.\n2. Укажи вес и повторы, затем отметь выполненный подход. Он сохранится сразу, а таймер отдыха запустится автоматически.\n3. Быстрая запись: «жим 60 4» — один подход, 60 кг, 4 повтора. Если жимов несколько, приложение предложит выбрать упражнение.\n4. После тренировки можно оценить нагрузку.\n5. Своя программа из файла: пришли его сюда или выбери «Импорт программы» в настройках.\n\nВ Telegram записи синхронизируются с твоим личным аккаунтом; без связи сохраняются на устройстве. Резервная JSON-копия, звук/вибрация и необязательный GPT со своим ключом — в настройках.',
+ 'MAXREP — your workout log.\n\n1. Open the app and select a program day.\n2. Enter weight and reps, then mark the set complete. It saves immediately and starts the rest timer.\n3. Quick log: "bench 60 4" records one set at 60 kg for 4 reps. Choose an exercise if several presses match.\n4. Rate effort after your workout.\n5. Your own program from a file: send it here or choose Import program in Settings.\n\nIn Telegram, records sync to your own account and save locally while offline. Settings has JSON backups, sound/vibration and optional GPT with your own key.');}
 function support(lang){return text(lang,'Спасибо за поддержку MAXREP 💜\n\nВсе функции доступны бесплатно. Платежи пока не подключены.','Thanks for supporting MAXREP 💜\n\nAll features are free. Payments are not connected yet.');}
 async function sendFile(env,id,name,content,caption){
  const form=new FormData();form.set('chat_id',String(id));form.set('caption',caption);
@@ -71,6 +71,34 @@ function statsText(x){
   'Аккаунтов с данными: '+x.accounts+'\n\n'+
   '🏋️ Дней с тренировками у всех: '+x.trainingDays+'\nТренировок: '+x.workouts+'\nПодходов: '+x.sets;
 }
+// A program file sent or shared to the bot (iOS: Share → Telegram → this chat). The file
+// stays at Telegram: the button carries its file_id signed for this user, and the app
+// reads it through /api/import. Nothing about the file is stored here.
+const FILE_LIMIT=10*1024*1024;
+const FILE_TYPES={'text/markdown':'md','text/plain':'txt','text/csv':'csv','application/json':'json','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
+const importKey=(env,usage)=>crypto.subtle.importKey('raw',encoder.encode(env.BOT_TOKEN),{name:'HMAC',hash:'SHA-256'},false,[usage]);
+const importText=(userId,fileId)=>encoder.encode('maxrep-import:'+userId+':'+fileId);
+async function signImport(env,userId,fileId){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await importKey(env,'sign'),importText(userId,fileId)))].map(b=>b.toString(16).padStart(2,'0')).join('');}
+async function receiveFile(env,message){
+ await touch(env,'bot_users',message.from.id);
+ const lang=language(message.from),file=message.document,known=/\.(md|markdown|txt|csv|tsv|xlsx|docx|pdf|json)$/i;
+ let name=String(file.file_name||'').replace(/[\u0000-\u001f]/g,'').slice(-80);
+ if(!known.test(name)&&FILE_TYPES[file.mime_type])name=(name||'program')+'.'+FILE_TYPES[file.mime_type];
+ if(!known.test(name)){await send(env,message.chat.id,text(lang,'Этот файл не прочитаю. Пришли программу в .md, .txt, .csv, .xlsx, .docx, .pdf или .json.','I cannot read this file. Send your program as .md, .txt, .csv, .xlsx, .docx, .pdf or .json.'));return;}
+ if(Number(file.file_size)>FILE_LIMIT){await send(env,message.chat.id,text(lang,'Файл слишком большой: максимум 10 МБ.','The file is too large: 10 MB at most.'));return;}
+ const url=APP+'?'+new URLSearchParams({import:file.file_id,sig:await signImport(env,message.from.id,file.file_id),name});
+ await send(env,message.chat.id,text(lang,'Файл «'+name+'» получил. Нажми кнопку, проверь программу и сохрани её в MAXREP.','Got “'+name+'”. Tap the button, check the program and save it in MAXREP.'),{inline_keyboard:[[{text:text(lang,'Импортировать программу','Import program'),web_app:{url}}]]});
+}
+async function importAPI(req,env,user,url){
+ const id=url.searchParams.get('f')||'',sig=url.searchParams.get('s')||'';
+ if(!/^[A-Za-z0-9_-]{10,250}$/.test(id)||!/^[0-9a-f]{64}$/.test(sig)||!await crypto.subtle.verify('HMAC',await importKey(env,'verify'),Uint8Array.from(sig.match(/../g),h=>parseInt(h,16)),importText(user.id,id)))return jsonReply(req,{error:'forbidden'},403);
+ let file;try{file=await api(env,'getFile',{file_id:id});}catch(e){return e.status===400?jsonReply(req,{error:'expired'},404):jsonReply(req,{error:'unavailable'},502);}
+ if(Number(file.file_size)>FILE_LIMIT)return jsonReply(req,{error:'size'},413);
+ const res=await fetch('https://api.telegram.org/file/bot'+env.BOT_TOKEN+'/'+file.file_path,{signal:AbortSignal.timeout(20000)});
+ if(!res.ok)return jsonReply(req,{error:'unavailable'},502);
+ const headers=new Headers(jsonReply(req,{}).headers);headers.set('Content-Type','application/octet-stream');headers.delete('Content-Length');
+ return new Response(res.body,{headers});
+}
 async function handle(env,update){
  const callback=update.callback_query;
  if(callback){
@@ -80,7 +108,9 @@ async function handle(env,update){
   if(!['help','donate','menu'].includes(callback.data))return;
   await send(env,callback.message.chat.id,callback.data==='help'?help(lang):callback.data==='donate'?support(lang):text(lang,'MAXREP\n\nВыбирай, что открыть.','MAXREP\n\nChoose where to go.'),menu(lang));return;
  }
- const message=update.message;if(message?.chat?.type!=='private'||typeof message.text!=='string')return;
+ const message=update.message;if(message?.chat?.type!=='private')return;
+ if(message.document&&Number.isSafeInteger(message.from?.id)){await receiveFile(env,message);return;}
+ if(typeof message.text!=='string')return;
  await touch(env,'bot_users',message.from?.id);
  const lang=language(message.from),match=message.text.trim().match(/^\/([a-z]+)(?:@([a-z0-9_]+))?(?:\s|$)/i);
  if(match?.[2]&&match[2].toLowerCase()!==USERNAME)return;
@@ -116,13 +146,18 @@ const encoder=new TextEncoder();
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const bounded=(x,n=2000)=>typeof x==='string'&&x.length<=n;
 const number=(x,max=2000)=>((typeof x==='number'||(typeof x==='string'&&x.trim()!==''))&&Number.isFinite(Number(x))&&Number(x)>=0&&Number(x)<=max);
-function validPlan(p){return Array.isArray(p)&&p.length===7&&p.every(d=>Array.isArray(d)&&bounded(d[0],200)&&Array.isArray(d[1])&&d[1].length<=100&&d[1].every(e=>Array.isArray(e)&&bounded(e[0],160)&&e[0].trim()&&number(e[1])&&Number.isInteger(e[2])&&e[2]>0&&e[2]<=20&&Number.isInteger(e[3])&&e[3]>0&&e[3]<=1000&&number(e[4],1800)));}
+// Imported program rows (0.10.0) carry the import time and optional per-set weight and reps.
+function validImported(m){return record(m)&&bounded(m.at,40)&&Number.isFinite(Date.parse(m.at))&&Object.keys(m).every(k=>k==='at'||k==='sets')&&(m.sets===undefined||(Array.isArray(m.sets)&&m.sets.length>0&&m.sets.length<=20&&m.sets.every(s=>Array.isArray(s)&&s.length===2&&number(s[0])&&Number.isInteger(s[1])&&s[1]>0&&s[1]<=1000)));}
+function validPrograms(list){return Array.isArray(list)&&list.length<=20&&list.every(p=>record(p)&&bounded(p.id,24)&&/^[a-z0-9]+$/.test(p.id)&&bounded(p.name,100)&&p.name.trim()&&bounded(p.at,40)&&Number.isFinite(Date.parse(p.at))&&validPlan(p.plan)&&(p.fresh===undefined||p.fresh===true)&&Object.keys(p).every(k=>['id','name','at','plan','fresh'].includes(k)));}
+function validPlan(p){return Array.isArray(p)&&p.length===7&&p.every(d=>Array.isArray(d)&&bounded(d[0],200)&&Array.isArray(d[1])&&d[1].length<=100&&d[1].every(e=>Array.isArray(e)&&bounded(e[0],160)&&e[0].trim()&&number(e[1])&&Number.isInteger(e[2])&&e[2]>0&&e[2]<=20&&Number.isInteger(e[3])&&e[3]>0&&e[3]<=1000&&number(e[4],1800)&&(e[5]===undefined||validImported(e[5]))));}
 // Weight progression settings (0.7.0): steps in kg, reps above the planned target.
 function validProgression(p){return record(p)&&typeof p.enabled==='boolean'&&number(p.step,50)&&Number(p.step)>0&&number(p.dumbbell,50)&&Number(p.dumbbell)>0&&Number.isInteger(p.reps)&&p.reps>=1&&p.reps<=10&&Object.keys(p).every(k=>['enabled','step','dumbbell','reps'].includes(k));}
 // Marker left when a coach replaces the trainee's program; previous is the trainee's own plan.
 function validCoachPlan(c){return record(c)&&typeof c.by==='string'&&/^[1-9][0-9]{0,19}$/.test(c.by)&&bounded(c.name,100)&&bounded(c.at,40)&&Number.isFinite(Date.parse(c.at))&&(c.previous===undefined||validPlan(c.previous))&&(c.seen===undefined||typeof c.seen==='boolean')&&Object.keys(c).every(k=>['by','name','at','previous','seen'].includes(k));}
 function validState(x){
- if(!record(x)||!record(x.sessions)||Object.keys(x.sessions).length>3000||Object.keys(x).some(k=>!['sessions','plan','profile','preferences','progression','coachPlan'].includes(k)))return false;
+ if(!record(x)||!record(x.sessions)||Object.keys(x.sessions).length>3000||Object.keys(x).some(k=>!['sessions','plan','profile','preferences','progression','coachPlan','programs','exercises'].includes(k)))return false;
+ if(x.programs!==undefined&&!validPrograms(x.programs))return false;
+ if(x.exercises!==undefined&&(!Array.isArray(x.exercises)||x.exercises.length>1000||!x.exercises.every(n=>bounded(n,160)&&n.trim())))return false;
  if(x.plan!==undefined&&!validPlan(x.plan))return false;
  if(x.progression!==undefined&&!validProgression(x.progression))return false;
  if(x.coachPlan!==undefined&&!validCoachPlan(x.coachPlan))return false;
@@ -275,6 +310,7 @@ async function accountAPI(req,env){
    return jsonReply(req,{revision:body.revision+1});
   }
   if(path==='/api/social'||path.startsWith('/api/social/'))return await socialAPI(req,env,user,path,new URL(req.url));
+  if(path==='/api/import'&&req.method==='GET')return await importAPI(req,env,user,new URL(req.url));
   // Exports go only to the verified user's own chat with the bot.
   if(path==='/api/export'&&req.method==='POST'){
    let body;try{body=await bodyJSON(req,10000000);}catch{return jsonReply(req,{error:'invalid_body'},400);}

@@ -108,3 +108,12 @@ Apply the `social_profiles`, `friends`, `coach_links` and `invites` tables from
 `POST /api/social/accept`, `DELETE /api/social/friend?id=`,
 `DELETE /api/social/coach?id=` and `GET /api/social/trainee?id=` (coach only,
 after the trainee accepted). Friends receive summaries, never sets or weights.
+
+## Program files in 0.10.0
+
+A document sent to the bot (max 10 MB, supported extension) gets a reply with a Mini App
+button. Its URL carries the Telegram `file_id`, the file name and an HMAC over the
+sender's ID and that `file_id`. `GET /api/import?f=&s=` requires signed initData, checks
+the HMAC for the same user and streams the file from Telegram. The Worker stores neither
+the file nor its name, so no D1 change is needed. `/api/state` also accepts the optional
+`programs` and `exercises` lists; deploy this version before the 0.10.0 frontend.

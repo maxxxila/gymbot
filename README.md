@@ -1,6 +1,6 @@
 # MAXREP
 
-Workout tracker and Telegram Mini App with personal accounts. Version 0.9.0.
+Workout tracker and Telegram Mini App with personal accounts. Version 0.10.0.
 
 - App: https://maxxxila.github.io/gymbot/
 - Telegram: https://t.me/maxxxila_gymbot/mxgm
@@ -146,6 +146,34 @@ loads for strength, more weekly sets for muscle) and Ramos-Campo et al. 2024, PM
 38595233 (split and full body give similar results at equal volume). The exact
 templates, sets and reps are product choices, not values from those sources.
 
+## Program import (0.10.0)
+
+Settings → Program → "Import program" (also on the first-run questionnaire) reads
+`.md`, `.txt`, `.csv`/`.tsv`, `.xlsx`, `.docx`, `.pdf` and `.json` on the device.
+`import-parse.js` turns any of them into days, exercises, sets, reps, weight and rest;
+`import.js` shows an editable preview and saves nothing until it is confirmed.
+
+- MAXREP Markdown (`## Day — group`, `- Exercise: weight × reps, ...`) keeps every set.
+  A dated workout log becomes a program from the latest workout of each kind.
+- `3×10` is sets × reps and `60×10` is weight × reps. When a file is ambiguous the
+  preview offers to switch the reading. `8–12` reps are saved as 8.
+- An empty or zero weight means "to pick": the workout uses the last logged weight of
+  that exercise or asks for one. Bodyweight exercises stay at 0.
+- Loads from the file apply until the exercise is logged after the import; then the
+  usual progression rules continue. Older workouts do not swap imported exercises.
+- Unknown exercises are added to the directory (`exercises`), which feeds quick log and
+  the name suggestions. The previous program is kept in "My programs" (`programs`, up to
+  20). Rows may carry a sixth value `{at, sets?}`: import time and per-set loads.
+
+PDF text is read with `vendor/pdf*.mjs` (pdfjs-dist 4.10.38 legacy build, Apache 2.0),
+loaded only when a PDF is opened. Scanned PDFs, old `.doc`/`.xls` and files over 10 MB
+are refused with an explanation.
+
+iOS does not let web apps or Mini Apps appear in the share sheet (WebKit bug 194593).
+The supported route is Share → Telegram → the bot chat: the bot replies with a button
+that opens the preview. Requires Worker 0.10.0; **deploy the Worker first**, because
+older Workers reject states that contain `programs` or `exercises`.
+
 ## Training and optional GPT
 
 After finishing, users can record duration, effort (1–10), notes and exercise
@@ -203,10 +231,11 @@ node tests/plan.cjs
 node tests/auto.cjs
 node tests/export.cjs
 node tests/onboarding.cjs
+node tests/import.cjs
 ```
 
-`node tests/onboarding-ui.cjs` checks the questionnaire in Chrome (same variables as
-`app-smoke.cjs`).
+`node tests/onboarding-ui.cjs` checks the questionnaire and `node tests/import-ui.cjs`
+the import of every file format in Chrome (same variables as `app-smoke.cjs`).
 
 The account suite uses real SQLite through Python 3 and tests signed identities,
 two-user isolation, expiry/tampering, revision conflicts, backups and a mocked

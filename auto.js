@@ -116,9 +116,11 @@ function replacements(current,used,d,past=pastSessions()){
  return groupItems(item).filter(x=>x!==item&&!used.has(exerciseKey(x.name))&&(skilled||!needsInstructor(x.name)&&!x.advanced)).map(x=>{const l=lastLogged(past,x.name),no=declined[exerciseKey(x.name)];return {...x,name:l.name,last:l.date,declined:Boolean(no&&no>=l.date)};})
   .sort((a,b)=>a.declined-b.declined||elsewhere.has(exerciseKey(a.name))-elsewhere.has(exerciseKey(b.name))||a.last.localeCompare(b.last)||a.order-b.order);
 }
+// An imported program starts its own count: older workouts do not swap its exercises.
+const sinceImport=(past,row)=>row[5]?past.filter(p=>p.startedAt?p.startedAt>row[5].at:p.date>row[5].at.slice(0,10)):past;
 function autoRows(d){
  const rows=plan[d][1],past=pastSessions(),main=rows.find(r=>catalogItem(r[0])?.compound);
- const slots=rows.map(row=>{const item=catalogItem(row[0]),run=item&&!timed(row[0])?slotRun(past,row[0],d):[];return {row,item,run,name:run[0]?.entry.name||row[0],why:run.length?swapReason(run,row,item,row===main):null};});
+ const slots=rows.map(row=>{const item=catalogItem(row[0]),run=item&&!timed(row[0])?slotRun(sinceImport(past,row),row[0],d):[];return {row,item,run,name:run[0]?.entry.name||row[0],why:run.length?swapReason(run,row,item,row===main):null};});
  const used=new Set([...rows.map(r=>exerciseKey(r[0])),...slots.map(s=>exerciseKey(s.name))]);
  const rank={hard:0,plateau:1,rotate:2};
  slots.filter(s=>s.why).sort((a,b)=>rank[a.why]-rank[b.why]||b.run.length-a.run.length).slice(0,AUTO.maxSwaps).forEach(s=>{
@@ -146,7 +148,8 @@ function adjustLoad(s){
  const past=pastSessions(),last=past.at(-1);if(!last)return;
  const gap=daysBetween(last.date,s.date);
  if(gap>AUTO.breakDays){
-  for(const e of s.exercises){if(timed(e.name))continue;if(e.up){for(const v of e.sets)if(Number(v.w)===e.up.to)v.w=e.up.from;delete e.up;}for(const v of e.sets){const w=Number(v.w);if(!(w>0))continue;const step=progressionStep(e.name,w);v.w=Math.min(w,Math.max(step,round2(Math.floor(w*0.9/step+1e-9)*step)));}}
+  if(s.exercises.length&&s.exercises.every(e=>e.file))return; // Loads just set by an imported file stay.
+  for(const e of s.exercises){if(timed(e.name)||e.file)continue;if(e.up){for(const v of e.sets)if(Number(v.w)===e.up.to)v.w=e.up.from;delete e.up;}for(const v of e.sets){const w=Number(v.w);if(!(w>0))continue;const step=progressionStep(e.name,w);v.w=Math.min(w,Math.max(step,round2(Math.floor(w*0.9/step+1e-9)*step)));}}
   s.auto={load:'break',days:gap};return;
  }
  const two=past.slice(-2);
@@ -157,7 +160,9 @@ function adjustLoad(s){
 }
 const sessionBeforeAuto=session;
 session=function(){
- if(data.sessions[sessionId()]||!autoEnabled())return sessionBeforeAuto();
+ const imported=typeof applyImported==='function'?applyImported:s=>s;
+ if(data.sessions[sessionId()])return sessionBeforeAuto();
+ if(!autoEnabled())return imported(sessionBeforeAuto());
  const original=plan[day][1],slots=autoRows(day),previous=pastSessions().filter(x=>x.day===day).at(-1);let s;
  // The inner builders read the program by name, so show them today's exercises.
  plan[day][1]=slots.map(x=>x.name===x.row[0]?x.row:[x.name,0,...x.row.slice(2)]);
@@ -176,7 +181,7 @@ session=function(){
    e.sets=sets;delete e.up;if(up)e.up=up;
   }
  });
- adjustLoad(s);return s;
+ imported(s);adjustLoad(s);return s;
 };
 // Drop today's prepared but untouched workouts so they are rebuilt with current rules.
 function dropUntouched(state){for(const [id,s] of Object.entries(state.sessions))if(s.date===today()&&!s.startedAt&&!completedSets(s).length&&!s.exercises.some(e=>e.keep))delete state.sessions[id];}
